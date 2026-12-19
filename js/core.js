@@ -53,5 +53,6 @@ var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e40
 
 /* ----- camera. World pixels are drawn at a fixed scale; S zooms the whole canvas so zooming never rebuilds a sprite ----- */
 var TW = 64, TH = 32, FH = 9, Z = 1, S = 1, camX = 0, camY = 0;
-var cache = new Map(), infoCache = new Map(), spriteBudget = 0;
-function flush() { cache.clear(); infoCache.clear(); if (typeof shipCache !== 'undefined') shipCache.clear(); }
+var cache = new Map(), infoCache = new Map(), spriteBudget = 0, cacheBytes = 0;
+function ck(i, j) { return (i + 1048576) * 2097152 + (j + 1048576); }   // numeric key: no string building per cell per frame
+function flush() { cache.clear(); cacheBytes = 0; infoCache.clear(); if (typeof shipCache !== 'undefined') shipCache.clear(); }

@@ -16,7 +16,7 @@
 
 <div class="bar ui">
   <span class="brand">Endless City</span>
-  <span class="btns"><span id="pos" aria-hidden="true"></span><button id="edit" type="button" aria-pressed="false">Build</button><button id="new" type="button">New city</button></span>
+  <span class="btns"><span id="pos" aria-hidden="true"></span><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (-)">&minus;</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="edit" type="button" aria-pressed="false">Build</button><button id="new" type="button">New city</button></span>
 </div>
 
 <div id="panel" class="ui" role="group" aria-label="City editor">
@@ -59,7 +59,7 @@
   <small id="msg">Click a cell to place. Drag to move around. Your changes are saved in this browser for this seed.</small>
 </div>
 
-<div class="hint ui" id="hint"><span>Drag to explore</span><span>Scroll to zoom</span></div>
+<div class="hint ui" id="hint"><span>Drag to explore</span><span>Scroll or +/− to zoom</span></div>
 <noscript><div class="noscript">This city needs JavaScript.</div></noscript>
 <script src="js/core.js"></script>
 <script src="js/layout.js"></script>

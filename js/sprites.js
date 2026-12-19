@@ -92,7 +92,7 @@ function makeSprite(i, j) {
   for (k = 0; k < caps.length; k++) capFl += caps[k].fl;
   var topFl = (info.h || 0) + capFl;
   if (info.fl) for (k = 0; k < info.fl.length; k++) topFl = Math.max(topFl, info.fl[k].f1);
-  var extra = (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + 4;
+  var extra = (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + (info.h || info.fl || info.deco || info.crane || info.cont ? 4 : 0);
   var hpx = Math.max(topFl, extra) * FH + 14, sw = Math.ceil(TW + 8), sh = Math.ceil(hpx + TH + 6);
   var cvs = document.createElement('canvas'); cvs.width = Math.ceil(sw * SQ); cvs.height = Math.ceil(sh * SQ);
   var g = cvs.getContext('2d'); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
@@ -135,7 +135,7 @@ function makeSprite(i, j) {
     else if (info.roof === 2 && !caps.length) { box(g, ox, oy, 0.36, 0.64, 0.36, 0.64, yy, yy + FH * 1.2, { top: '#6a5238', hi: '#b08a5e', left: '#42321f', right: '#1f160d' }); box(g, ox, oy, 0.32, 0.68, 0.32, 0.68, yy + FH * 1.2, yy + FH * 1.5, pal); }
   }
   if (info.fl) for (k = 0; k < info.fl.length; k++) { var bx = info.fl[k]; box(g, ox, oy, 0.0, 1.0, 0.36, 0.64, bx.f0 * FH, bx.f1 * FH, PAL[(info.pal || 0) % PAL.length], { win: 'win', litp: 0.5, rng: rng, cols: 3 }); }
-  var res = { c: cvs, w: sw, h: sh, ox: ox, oy: oy };
+  var res = { c: cvs, w: sw, h: sh, ox: ox, oy: oy, info: info, by: cvs.width * cvs.height * 4, q: SQ };
   if (info.metro) res.ov = makeOverlay(i, j, info);
   return res;
 }
@@ -171,12 +171,17 @@ function makeOverlay(i, j, info) {
   return { c: cvs, w: sw, h: sh, ox: ox, oy: oy };
 }
 
+var CACHE_BYTES = (navigator.deviceMemory && navigator.deviceMemory <= 4) || /Mobi|Android/.test(navigator.userAgent) ? 160e6 : 380e6;
 function sprite(i, j) {
-  var key = i + ',' + j, s = cache.get(key);
-  if (s) return s;
+  var key = ck(i, j), s = cache.get(key);
+  if (s && (s.q >= SQ - 0.01 || spriteBudget <= 0)) return s;   // an older, lower-resolution sprite stays until there is time to redo it
   if (spriteBudget <= 0) return null;
-  var t0 = performance.now(); s = makeSprite(i, j); spriteBudget -= performance.now() - t0;
-  cache.set(key, s);
-  if (cache.size > 4500) { var n = 0; for (var k of cache.keys()) { cache.delete(k); if (++n > 1500) break; } }
+  var t0 = performance.now(); if (s) cacheBytes -= s.by + (s.ov ? s.ov.c.width * s.ov.c.height * 4 : 0);
+  s = makeSprite(i, j); spriteBudget -= performance.now() - t0;
+  cache.set(key, s); cacheBytes += s.by + (s.ov ? s.ov.c.width * s.ov.c.height * 4 : 0);
+  if (cacheBytes > CACHE_BYTES) {                      // drop the oldest quarter
+    var drop = cache.size >> 2, n = 0;
+    for (var e of cache) { cacheBytes -= e[1].by + (e[1].ov ? e[1].ov.c.width * e[1].ov.c.height * 4 : 0); cache.delete(e[0]); if (++n >= drop) break; }
+  }
   return s;
 }

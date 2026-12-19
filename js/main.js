@@ -1,5 +1,6 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
+var zT = 0, zAx = 0, zAy = 0, pfCur = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
 var BG = '#150d09', mT = QS.match(/[?&]t=(\d+)/), SHOTT = mT ? +mT[1] : 40, mZ = QS.match(/[?&]z=([\d.]+)/);
@@ -10,6 +11,7 @@ function frame(now) {
     camX += vx * dt / S; camY += vy * dt / S; var damp = Math.pow(0.0025, dt / 1000); vx *= damp; vy *= damp;
     if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dt * 0.018; camY -= dt * 0.009; }
   }
+  if (zT && Math.abs(zT - S) > 0.0008) zoomAt(S + (zT - S) * (1 - Math.exp(-dt / 85)), zAx, zAy); else zT = 0;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
   ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (W / 2 + camX * S), dpr * (H / 2 + camY * S));
@@ -20,21 +22,28 @@ function frame(now) {
     imin = Math.min(imin, ci); imax = Math.max(imax, ci); jmin = Math.min(jmin, cj); jmax = Math.max(jmax, cj);
   }
   imin = Math.floor(imin) - 1; imax = Math.ceil(imax) + 1; jmin = Math.floor(jmin) - 1; jmax = Math.ceil(jmax) + 1;
-  spriteBudget = SHOT ? 1e9 : 10;
+  var need = dpr * S; SQ = need < 0.9 ? 0.75 : need < 1.25 ? 1 : need < 1.75 ? 1.5 : 2;   // sprite detail follows the zoom, so far views stay light
+  spriteBudget = SHOT ? 1e9 : 9;
   var t = SHOT ? SHOTT : now / 1000;
   for (var s = imin + jmin; s <= imax + jmax; s++) {
     var i0 = Math.max(imin, s - jmax), i1 = Math.min(imax, s - jmin);
     for (var i = i0; i <= i1; i++) {
       var j = s - i, px = (i - j) * TW / 2, py = (i + j) * TH / 2;
       if (px < vx0 - TW * 1.5 || px > vx1 + TW * 1.5 || py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
-      var sp = sprite(i, j); if (!sp) continue;
+      var sp = sprite(i, j), info;
+      if (!sp) {                                       // not built yet: flat ground so there are no holes while moving
+        info = cellInfo(i, j); ctx.fillStyle = GROUND[info.g] || GROUND.pave;
+        ctx.beginPath(); ctx.moveTo(px, py - 0.5); ctx.lineTo(px + TW / 2 + 0.5, py + TH / 2); ctx.lineTo(px, py + TH + 0.5); ctx.lineTo(px - TW / 2 - 0.5, py + TH / 2); ctx.fill();
+        continue;
+      }
       ctx.drawImage(sp.c, px - sp.ox, py - sp.oy, sp.w, sp.h);
-      var info = cellInfo(i, j);
-      if (info.road) drawCars(i, j, info, px, py, t);
+      info = sp.info;
+      if (info.road) { if (S > 0.55) drawCars(i, j, info, px, py, t); }
       else if (info.g === 'water') drawShips(i, j, px, py, t);
       if (sp.ov) { ctx.drawImage(sp.ov.c, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h); drawTrain(i, j, info, px, py, t); }
     }
   }
+  if (!SHOT) prefetch(imin, imax, jmin, jmax);
   if (!birdsReady) { initBirds(vx0, vy0, vx1, vy1); birdsReady = true; }
   drawBirds(t, dt, vx0, vy0, vx1, vy1);
   if (mode && ghost) drawGhost();
@@ -42,6 +51,16 @@ function frame(now) {
   var ci0 = Math.round(((-camX) / (TW / 2) + (-camY) / (TH / 2)) / 2), cj0 = Math.round(((-camY) / (TH / 2) - (-camX) / (TW / 2)) / 2);
   posEl.textContent = ci0 + ' , ' + cj0;
   if (!SHOT) requestAnimationFrame(frame);
+}
+/* build sprites just outside the view, a slice of the ring per frame, so panning finds them ready */
+function prefetch(imin, imax, jmin, jmax) {
+  var M = 7, i0 = imin - M, j0 = jmin - M, w = imax - imin + 1 + 2 * M, h = jmax - jmin + 1 + 2 * M, n = w * h, t0 = performance.now();
+  spriteBudget = 3.5;
+  for (var k = 0; k < 500 && spriteBudget > 0; k++) {
+    pfCur = (pfCur + 1) % n;
+    var i = i0 + pfCur % w, j = j0 + (pfCur / w | 0);
+    if (!cache.has(ck(i, j))) sprite(i, j);
+  }
 }
 function drawGhost() {
   var pl = tool === 'build' ? selectionPlan() : { w: 1, h: 1 };
@@ -71,6 +90,9 @@ function zoomAt(nz, sx, sy) {                       // keep the world point unde
   var mx = sx - W / 2, my = sy - H / 2;
   camX += mx / nz - mx / S; camY += my / nz - my / S; S = nz;
 }
+function zoomBy(f) { zT = clamp((zT || S) * f, MINZ, MAXZ); zAx = W / 2; zAy = H / 2; interact(); }
+document.getElementById('zin').addEventListener('click', function () { zoomBy(1.35); });
+document.getElementById('zout').addEventListener('click', function () { zoomBy(1 / 1.35); });
 cv.addEventListener('pointerdown', function (e) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} ptr[e.pointerId] = [e.clientX, e.clientY]; np++; grabbed = true; vx = vy = 0; cv.classList.add('drag'); interact(); lt = performance.now(); downAt = [e.clientX, e.clientY]; moved = 0; });
 cv.addEventListener('pointermove', function (e) {
   if (mode) ghost = cellAt(e.clientX, e.clientY);
@@ -78,7 +100,7 @@ cv.addEventListener('pointermove', function (e) {
   var nx = e.clientX, ny = e.clientY;
   if (np === 2) {
     var ids = Object.keys(ptr), o = ptr[ids[0] == e.pointerId ? ids[1] : ids[0]], dd = Math.hypot(nx - o[0], ny - o[1]);
-    if (lastD) zoomAt(S * dd / lastD, (nx + o[0]) / 2, (ny + o[1]) / 2); lastD = dd; moved = 99;
+    zT = 0; if (lastD) zoomAt(S * dd / lastD, (nx + o[0]) / 2, (ny + o[1]) / 2); lastD = dd; moved = 99;
   } else {
     var dx = nx - p[0], dy = ny - p[1], now = performance.now(), dtm = Math.max(1, now - lt); lt = now;
     camX += dx / S; camY += dy / S; vx = dx / dtm; vy = dy / dtm; moved += Math.abs(dx) + Math.abs(dy);
@@ -92,13 +114,13 @@ function up(e) {
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', function (e) { if (mode) { e.preventDefault(); place(cellAt(e.clientX, e.clientY), true); } });
-cv.addEventListener('wheel', function (e) { e.preventDefault(); interact(); zoomAt(S * Math.exp(-e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener('wheel', function (e) { e.preventDefault(); interact(); zT = 0; zoomAt(S * Math.exp(-e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
 window.addEventListener('keydown', function (e) {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   var k = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1] }[e.key];
   if (k) { e.preventDefault(); interact(); vx += k[0] * 0.5; vy += k[1] * 0.25; }
-  if (e.key === '+' || e.key === '=') zoomAt(S * 1.15, W / 2, H / 2);
-  if (e.key === '-') zoomAt(S / 1.15, W / 2, H / 2);
+  if (e.key === '+' || e.key === '=') zoomBy(1.35);
+  if (e.key === '-' || e.key === '_') zoomBy(1 / 1.35);
   if (e.key === 'b' || e.key === 'B') toggleEdit();
   if (e.key === 'r' || e.key === 'R') { sel.rot = !sel.rot; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }

@@ -281,7 +281,7 @@ function computeInfo(i, j) {
   return blockLayout(bi, bj).grid[(lj - 2) * 8 + (li - 2)] || { g: 'pave' };
 }
 function cellInfo(i, j) {
-  var k = i + ',' + j, v = infoCache.get(k);
+  var k = ck(i, j), v = infoCache.get(k);
   if (v) return v;
   v = computeInfo(i, j); infoCache.set(k, v);
   if (infoCache.size > 40000) infoCache.clear();
