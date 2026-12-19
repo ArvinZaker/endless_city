@@ -4,7 +4,7 @@
   var STORE = 'endless-city:v2:';
   function loadEdits() { try { edits = JSON.parse(localStorage.getItem(STORE + SEED) || '[]'); } catch (e) { edits = []; } if (!Array.isArray(edits)) edits = []; }
   function saveEdits() { try { localStorage.setItem(STORE + SEED, JSON.stringify(edits)); } catch (e) {} }
-  var TILEINFO = { road: { g: 'road', road: 'x' }, grass: { g: 'grass' }, plaza: { g: 'plaza' }, water: { g: 'water' }, sand: { g: 'sand' }, pave: { g: 'pave' } };
+  var TILEINFO = { road: { g: 'road', road: 'x' }, grass: { g: 'grass' }, plaza: { g: 'plaza' }, water: { g: 'water' }, sand: { g: 'sand' }, pave: { g: 'pave' }, tennis: { g: 'pave', court: 'tennis' }, basket: { g: 'pave', court: 'basket' }, cafe: { g: 'plaza', deco: 'cafe', uv: 0 }, bench: { g: 'plaza', deco: 'bench' } };
   function planFor(e) {
     var rng = mulberry(e.s >>> 0), T = THEMES[e.theme], w = e.w, h = e.h;
     if (!T.variable) { var f = T.fixed[0]; w = f[0]; h = f[1]; for (var k = 0; k < T.fixed.length; k++) if (T.fixed[k][0] === e.w && T.fixed[k][1] === e.h) { w = e.w; h = e.h; } }

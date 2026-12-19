@@ -21,6 +21,7 @@ function blockFeature(bi, bj) {
   }
   bfCache.set(k, v); return v;
 }
+function bigWater(bi, bj) { var n = 0; for (var a = -2; a <= 2; a++) for (var b = -2; b <= 2; b++) if (blockFeature(bi + a, bj + b).t === 'water') n++; return n >= 9; }   // a lake of real size, not a pond
 function nearWater(bi, bj) { return blockFeature(bi + 1, bj).t === 'water' || blockFeature(bi - 1, bj).t === 'water' || blockFeature(bi, bj + 1).t === 'water' || blockFeature(bi, bj - 1).t === 'water'; }
 
 /* ----- building plans: a grid of cells {h floors, caps:[{ins,fl,lamp}], fl:[{f0,f1}]} or null for open ground ----- */
@@ -137,8 +138,8 @@ function fillBuildings(grid, par, rng, d, res) {
     var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), u = rng();
     if (edge && u < fillP) grid[ix] = { g: 'pave', h: R(rng, 2, 4 + Math.round(d * 5)), ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : 0 };
     else if (edge && u < fillP + 0.05) grid[ix] = { g: 'grass', deco: 'tree', tv: Math.floor(rng() * 3) };
-    else if (edge) grid[ix] = { g: 'plaza', deco: rng() < 0.4 ? 'tree' : null, tv: Math.floor(rng() * 3) };
-    else grid[ix] = rng() < 0.7 ? { g: 'grass', deco: rng() < 0.7 ? 'tree' : null, tv: Math.floor(rng() * 3) } : { g: 'plaza' };
+    else if (edge) grid[ix] = furnish(rng, 0.4);
+    else grid[ix] = rng() < 0.7 ? { g: 'grass', deco: rng() < 0.7 ? 'tree' : null, tv: Math.floor(rng() * 3) } : rng() < 0.12 ? court(rng) : furnish(rng, 0.3);
   }
 }
 
@@ -158,25 +159,42 @@ function fillPark(grid, par, rng, pond) {
     var o = { g: 'grass' };
     var path = par.w > 2 && par.h > 2 && (x === Math.round(cx) || y === Math.round(cy)) && rng() < 0.9;
     if (pond && Math.abs(x - cx) + Math.abs(y - cy) < 1.6) o = { g: 'water' };
-    else if (path) o = { g: 'pave', park: true };
+    else if (path) o = rng() < 0.12 ? { g: 'pave', park: true, deco: 'bench', rot: x === Math.round(cx) } : { g: 'pave', park: true };
+    else if (par.w * par.h >= 4 && rng() < 0.16) o = court(rng);
     else if (rng() < 0.6) { o.deco = 'tree'; o.tv = Math.floor(rng() * 3); }
     grid[(par.y + y) * 8 + (par.x + x)] = o;
   }
 }
+/* little furniture for paved ground: cafe tables with chairs, benches, trees */
+function furnish(rng, tree) {
+  var r = rng();
+  if (r < 0.32) return { g: 'plaza', deco: 'cafe', rot: rng() < 0.5, uv: rng() < 0.5 ? Math.floor(rng() * 3) : -1 };
+  if (r < 0.52) return { g: 'plaza', deco: 'bench', rot: rng() < 0.5 };
+  if (r < 0.52 + tree) return { g: 'plaza', deco: 'tree', tv: Math.floor(rng() * 3) };
+  return { g: 'plaza' };
+}
+function court(rng) { return { g: 'pave', court: rng() < 0.55 ? 'tennis' : 'basket', rot: rng() < 0.5 }; }
+/* plaza: paved paths around and across, planted beds with trees in between, a fountain or monument in the middle,
+   cafe tables and benches along the paths, and now and then a court */
 function fillPlaza(grid, par, rng) {
-  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2, mon = rng() < 0.5;
+  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2, mon = rng() < 0.5, big = par.w >= 3 && par.h >= 3, rx = Math.round(cx), ry = Math.round(cy), sports = par.w * par.h >= 12;
   for (var x = 0; x < par.w; x++) for (var y = 0; y < par.h; y++) {
-    var o = { g: 'plaza' }, edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1);
-    if (Math.abs(x - cx) < 0.6 && Math.abs(y - cy) < 0.6) { o = mon ? { g: 'plaza', h: 7, ins: 0.4, pal: 1, caps: [{ ins: 0.44, fl: 4, lamp: true }], win: 'none' } : { g: 'water', fountain: true }; }
-    else if (edge && rng() < 0.4) { o.deco = 'tree'; o.tv = Math.floor(rng() * 2); }
+    var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), path = !big || edge || x === rx || y === ry, o;
+    if (big && Math.abs(x - cx) < 0.6 && Math.abs(y - cy) < 0.6) o = mon ? { g: 'plaza', h: 7, ins: 0.4, pal: 1, caps: [{ ins: 0.44, fl: 4, lamp: true }], win: 'none' } : { g: 'water', fountain: true };
+    else if (path) o = furnish(rng, 0.3);
+    else if (sports && rng() < 0.22) o = court(rng);
+    else o = { g: 'grass', deco: rng() < 0.75 ? 'tree' : null, tv: Math.floor(rng() * 3) };
     grid[(par.y + y) * 8 + (par.x + x)] = o;
   }
 }
-function fillBeach(grid, rng) {
+function fillBeach(grid, rng) {                          // sand with umbrellas, loungers, palms, a boardwalk and the odd beach hut
   for (var k = 0; k < 64; k++) {
-    var o = { g: 'sand' }, r = rng();
-    if (r < 0.08) { o.deco = 'umbrella'; o.uv = Math.floor(rng() * 3); }
-    else if (r < 0.095) o = { g: 'sand', h: 2, ins: 0.2, pal: 3, win: 'none' };
+    var x = k % 8, y = (k / 8) | 0, o = { g: 'sand' }, r = rng(), land = Math.min(x, y, 7 - x, 7 - y) === 0;
+    if (land && r < 0.7) o = { g: 'pave', park: true };
+    else if (r < 0.2) { o.deco = 'umbrella'; o.uv = Math.floor(rng() * 3); }
+    else if (r < 0.34) { o.deco = 'lounger'; o.rot = rng() < 0.5; o.uv = Math.floor(rng() * 3); }
+    else if (r < 0.42) { o.deco = 'tree'; o.tv = 0; }
+    else if (r < 0.455) o = { g: 'sand', h: 2, ins: 0.2, pal: 3, win: 'none' };
     grid[k] = o;
   }
 }
@@ -202,8 +220,8 @@ function blockLayout(bi, bj) {
   var d = district(bi * P + 5, bj * P + 5), parcels = [], tpl, r;
   if (nearWater(bi, bj)) {
     r = rng();
-    if (r < 0.3) { fillBeach(grid, rng); blCache.set(key, L); return L; }
-    if (r < 0.52) { fillPort(grid, rng, bi, bj); blCache.set(key, L); return L; }
+    if (r < 0.3 && bigWater(bi, bj)) { fillBeach(grid, rng); blCache.set(key, L); return L; }
+    if (r < 0.52 && bigWater(bi, bj)) { fillPort(grid, rng, bi, bj); blCache.set(key, L); return L; }
   }
   r = rng();
   if (r < 0.08 + (1 - d) * 0.08) tpl = 'single';

@@ -1,12 +1,18 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
-var zT = 0, zAx = 0, zAy = 0, pfCur = 0;
+var zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
 var BG = '#150d09', mT = QS.match(/[?&]t=(\d+)/), SHOTT = mT ? +mT[1] : 40, mZ = QS.match(/[?&]z=([\d.]+)/);
 
 function frame(now) {
   var dt = Math.min(50, now - last); last = now;
+  var VMAX = 1.1, sp0 = Math.hypot(vx, vy); if (sp0 > VMAX) { vx *= VMAX / sp0; vy *= VMAX / sp0; }   // top speed, px per ms on screen
+  if (pendX || pendY) {                                // dragging: the camera follows the pointer with a speed limit and easing
+    var k0 = 1 - Math.exp(-dt / 55), sx = pendX * k0, sy = pendY * k0, ml = 1.5 * dt / S, sl = Math.hypot(sx, sy);
+    if (sl > ml) { sx *= ml / sl; sy *= ml / sl; }
+    camX += sx; camY += sy; pendX -= sx; pendY -= sy; if (Math.abs(pendX) + Math.abs(pendY) < 0.05) pendX = pendY = 0;
+  }
   if (!grabbed) {
     camX += vx * dt / S; camY += vy * dt / S; var damp = Math.pow(0.0025, dt / 1000); vx *= damp; vy *= damp;
     if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dt * 0.018; camY -= dt * 0.009; }
@@ -103,7 +109,7 @@ cv.addEventListener('pointermove', function (e) {
     zT = 0; if (lastD) zoomAt(S * dd / lastD, (nx + o[0]) / 2, (ny + o[1]) / 2); lastD = dd; moved = 99;
   } else {
     var dx = nx - p[0], dy = ny - p[1], now = performance.now(), dtm = Math.max(1, now - lt); lt = now;
-    camX += dx / S; camY += dy / S; vx = dx / dtm; vy = dy / dtm; moved += Math.abs(dx) + Math.abs(dy);
+    pendX += dx / S; pendY += dy / S; vx = clamp(dx / dtm, -1.1, 1.1); vy = clamp(dy / dtm, -1.1, 1.1); moved += Math.abs(dx) + Math.abs(dy);
   }
   ptr[e.pointerId] = [nx, ny];
 });
@@ -118,7 +124,7 @@ cv.addEventListener('wheel', function (e) { e.preventDefault(); interact(); zT =
 window.addEventListener('keydown', function (e) {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   var k = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], a: [1, 0], d: [-1, 0], w: [0, 1], s: [0, -1] }[e.key];
-  if (k) { e.preventDefault(); interact(); vx += k[0] * 0.5; vy += k[1] * 0.25; }
+  if (k) { e.preventDefault(); interact(); vx = clamp(vx + k[0] * 0.18, -0.7, 0.7); vy = clamp(vy + k[1] * 0.09, -0.35, 0.35); }
   if (e.key === '+' || e.key === '=') zoomBy(1.35);
   if (e.key === '-' || e.key === '_') zoomBy(1 / 1.35);
   if (e.key === 'b' || e.key === 'B') toggleEdit();

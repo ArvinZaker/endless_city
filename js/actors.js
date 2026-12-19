@@ -50,7 +50,10 @@ function laneClear(ax, l, k) {
   var key = ax + l + ',' + k, v = shipCache.get(key);
   if (v !== undefined) return v;
   v = true;
-  for (var n = 0; n < CH && v; n++) { var inf = ax === 0 ? cellInfo(k * CH + n, l) : cellInfo(l, k * CH + n); if (inf.g !== 'water') v = false; }
+  for (var n = 0; n < CH && v; n += 3) for (var w = -6; w <= 6 && v; w += 3) {   // open water 13 cells wide along the whole stretch: a large lake or sea only
+    var inf = ax === 0 ? cellInfo(k * CH + n, l + w) : cellInfo(l + w, k * CH + n); if (inf.g !== 'water') v = false;
+  }
+  for (n = 0; n < CH && v; n++) { inf = ax === 0 ? cellInfo(k * CH + n, l) : cellInfo(l, k * CH + n); if (inf.g !== 'water') v = false; }
   if (v && ((ax === 0 ? hash(l, k, 81) : hash(l, k, 82)) > 0.5)) v = false;
   shipCache.set(key, v); return v;
 }
@@ -102,7 +105,7 @@ function drawShip(sh, ax, i, j, px, py, t) {
 var flocks = [];
 function initBirds(x0, y0, x1, y1) {
   flocks = [];
-  for (var n = 0; n < 16; n++) {
+  for (var n = 0; n < 10; n++) {
     var ang = Math.random() * 6.283, sp = 22 + Math.random() * 30;
     flocks.push({ x: x0 + Math.random() * (x1 - x0), y: y0 + Math.random() * (y1 - y0), vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.5, n: 2 + Math.floor(Math.random() * 6), ph: Math.random() * 9, gull: Math.random() < 0.5 });
   }
@@ -115,11 +118,14 @@ function drawBirds(t, dt, x0, y0, x1, y1) {
     if (f.x < x0 - mx) f.x += mxw; else if (f.x > x1 + mx) f.x -= mxw;
     if (f.y < y0 - mx) f.y += myh; else if (f.y > y1 + mx) f.y -= myh;
     var sp = Math.hypot(f.vx, f.vy), hx = f.vx / sp, hy = f.vy / sp, qx = -hy, qy = hx;
-    ctx.strokeStyle = f.gull ? '#fff1d6' : '#f6c88a'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    ctx.strokeStyle = f.gull ? '#fff1d6' : '#f6c88a'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (var k = 0; k < f.n; k++) {
       var row = Math.ceil(k / 2), side = k % 2 ? 1 : -1, bx = f.x - hx * row * 9 + qx * side * row * 7 * (k ? 1 : 0), by = f.y - hy * row * 9 + qy * side * row * 7 * (k ? 1 : 0) + Math.sin(t * 0.8 + k) * 2;
-      var fl = Math.sin(t * 9 + f.ph + k * 1.3) * 3.2;
-      ctx.beginPath(); ctx.moveTo(bx - qx * 5 - hx * 2, by - qy * 5 - hy * 2 - fl); ctx.lineTo(bx, by); ctx.lineTo(bx + qx * 5 - hx * 2, by + qy * 5 - hy * 2 - fl); ctx.stroke();
+      var fl = Math.sin(t * 5.5 + f.ph + k * 1.3) * 2.2, ux = qx * 5, uy = qy * 5;
+      ctx.beginPath(); ctx.moveTo(bx - ux - hx * 2.5, by - uy - hy * 2.5 - fl);
+      ctx.quadraticCurveTo(bx - ux * 0.45, by - uy * 0.45 - fl * 0.2 - 2.2, bx, by);
+      ctx.quadraticCurveTo(bx + ux * 0.45, by + uy * 0.45 - fl * 0.2 - 2.2, bx + ux - hx * 2.5, by + uy - hy * 2.5 - fl); ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(bx - 1, by - 1, 2, 2);
     }
   }
 }
