@@ -1,0 +1,28 @@
+:root { color-scheme: dark; --cu: #e0904f; --cu-hi: #ffd596; --cu-dim: #7a4a2a; }
+html, body { margin: 0; height: 100%; background: #140c08; overflow: hidden; overscroll-behavior: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+canvas.drag { cursor: grabbing; }
+canvas.edit { cursor: crosshair; }
+.ui { font: 12px/1.4 "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--cu); text-shadow: 0 1px 3px #000; box-sizing: border-box; }
+.bar { position: fixed; left: 0; right: 0; top: 0; padding: .8rem 1.1rem; display: flex; justify-content: space-between; align-items: center; gap: .75rem; pointer-events: none; }
+.bar > * { pointer-events: auto; }
+.brand { color: #f0a868; pointer-events: none; }
+.btns { display: flex; gap: .5rem; align-items: center; }
+button, select, input[type=number] { font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--cu); background: rgba(16,9,5,.82); border: 1px solid var(--cu-dim); padding: .4rem .7rem; min-height: 36px; cursor: pointer; text-shadow: none; border-radius: 0; }
+button:hover, button:focus-visible, select:focus-visible, input:focus-visible { color: var(--cu-hi); border-color: var(--cu); outline: none; }
+button[aria-pressed="true"], button.on { color: #1a0d05; background: var(--cu); border-color: var(--cu); }
+.hint { position: fixed; left: 0; right: 0; bottom: 0; padding: .9rem 1.1rem; display: flex; justify-content: space-between; opacity: .85; transition: opacity 1.2s; pointer-events: none; }
+.hint.quiet { opacity: 0; }
+#panel { position: fixed; right: .8rem; top: 3.6rem; width: 15.5rem; max-height: calc(100% - 5rem); overflow: auto; padding: .8rem; background: rgba(16,9,5,.93); border: 1px solid var(--cu-dim); display: none; }
+#panel.open { display: block; }
+#panel h2 { margin: 0 0 .5rem; font-size: 12px; color: #f0a868; font-weight: normal; }
+#panel .row { display: flex; gap: .4rem; margin-bottom: .55rem; flex-wrap: wrap; align-items: center; }
+#panel label { display: block; width: 100%; color: #b0733f; font-size: 10px; margin-bottom: .15rem; }
+#panel select { width: 100%; }
+#panel input[type=range] { width: 100%; accent-color: var(--cu); }
+#panel input[type=number] { width: 3.6rem; }
+.sw { width: 34px; height: 34px; padding: 0; border: 2px solid var(--cu-dim); }
+.sw.on { border-color: var(--cu-hi); }
+.tools button { flex: 1 1 30%; padding: .4rem .3rem; }
+#panel small { display: block; color: #b0733f; text-transform: none; letter-spacing: 0; line-height: 1.35; margin-top: .4rem; }
+.noscript { position: fixed; inset: 0; display: grid; place-items: center; color: var(--cu); font: 14px monospace; }
