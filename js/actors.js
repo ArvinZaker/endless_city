@@ -17,21 +17,32 @@ function vehOf(lane, n, d) {
   ci = Math.floor(c * 3); return { t: 'semi', len: 1.05, col: TRUCKC[ci], cab: CABC[cb], k: 'semi' + ci + '_' + cb };
 }
 function emitCars(i, j, info, px, py, t) {
-  if (reduce || !info.major) return;
-  var kinds = info.road === 'x' ? ['j', 'i'] : [info.road];
+  if (reduce || !(info.major || (info.minor && !info.alley))) return;
+  var kinds = info.road === 'x' ? ['j', 'i'] : [info.road], occ = info.major ? 0.62 : 0.2;
   for (var kk = 0; kk < kinds.length; kk++) {
-    var kind = kinds[kk], along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, dir = mod(lane, P) ? -1 : 1;
-    var base = dir * t * (0.3 + 0.45 * hash(lane, 0, 43)), n0 = Math.ceil((along - base - 0.95) / VG), n1 = Math.floor((along + 1 - base + 0.4) / VG);
-    for (var n = n0; n <= n1; n++) {
-      if (hash(lane, n, 42) > 0.62) continue;
-      var pos = n * VG + (hash(lane, n, 41) - 0.5) * 0.8 + base;
-      if (Math.floor(pos + 0.55) < along || Math.floor(pos - 0.2) > along) continue;      // cheap reject before the type is known
-      var d = kind === 'j' ? district(lane, n * VG) : district(n * VG, lane), v = vehOf(lane, n, d);
-      if (Math.floor(pos + v.len / 2) !== along) continue;
-      var c = pos - along, lift = info.bridge ? bridgeLift(info, kind, pos) : 0, ca = kind === 'j' ? 0.5 : c, cb2 = kind === 'j' ? c : 0.5;
-      var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); });
-      emitActor(A, px + (ca - cb2) * TW / 2, py + (ca + cb2) * TH / 2 - lift, 1);
-    }
+    var kind = kinds[kk], lf = info.bridge ? function (pos) { return bridgeLift(info, kind, pos); } : null;
+    streamCars(i, j, kind, px, py, t, occ, info.major ? 0 : 1, 0, 1, lf);
+  }
+}
+function emitHwCars(i, j, info, px, py, t) {                       // traffic on the elevated expressway
+  if (reduce || !info.hw) return;
+  ['J', 'I'].forEach(function (ax) {
+    var H = info.hw[ax]; if (!H) return;
+    streamCars(i, j, ax === 'J' ? 'j' : 'i', px, py, t, 0.7, 0, 50000 + (ax === 'J' ? 0 : 25000), 1.8, function (pos) { return hwHeight(H.run, pos - H.run.s0 * P); });
+  });
+}
+function streamCars(i, j, kind, px, py, t, occ, dirMode, seedOff, spd, liftFn) {
+  var along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, id = lane + seedOff, dir = dirMode ? (mod(lane, 2) ? -1 : 1) : (mod(lane, P) ? -1 : 1);
+  var base = dir * t * (0.3 + 0.45 * hash(id, 0, 43)) * spd, n0 = Math.ceil((along - base - 0.95) / VG), n1 = Math.floor((along + 1 - base + 0.4) / VG);
+  for (var n = n0; n <= n1; n++) {
+    if (hash(id, n, 42) > occ) continue;
+    var pos = n * VG + (hash(id, n, 41) - 0.5) * 0.8 + base;
+    if (Math.floor(pos + 0.55) < along || Math.floor(pos - 0.2) > along) continue;      // cheap reject before the type is known
+    var d = kind === 'j' ? district(lane, n * VG) : district(n * VG, lane), v = vehOf(id, n, d);
+    if (Math.floor(pos + v.len / 2) !== along) continue;
+    var c = pos - along, lift = liftFn ? liftFn(pos) : 0, ca = kind === 'j' ? 0.5 : c, cb2 = kind === 'j' ? c : 0.5;
+    var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); });
+    emitActor(A, px + (ca - cb2) * TW / 2, py + (ca + cb2) * TH / 2 - lift, 1);
   }
 }
 function drawVehicle(g, v, kind, px, py, dir) {                  // the vehicle's middle sits at (0.5, 0.5) of the cell whose top corner is (px, py)
@@ -73,15 +84,18 @@ function emitPed(px, py, a, b, ci, si, lift) {                    // a, b in cel
 function emitPeds(i, j, info, px, py, t) {
   if (reduce || S < 0.8) return;
   var n;
-  if (info.walk) {                                                  // a pavement stream along the avenue or street
-    var kind = info.walk.kind, side = info.walk.side, along = kind === 'j' ? j : i, lane = (kind === 'j' ? i : j) * 4 + side;
-    var dir = side ? 1 : -1, base = dir * t * (0.05 + 0.04 * hash(lane, 1, 49)), n0 = Math.ceil((along - base - 0.2) / PG), n1 = Math.floor((along + 1 - base + 0.2) / PG), cc = info.walk.c;
-    for (n = n0; n <= n1; n++) {
-      if (hash(lane, n, 50) > info.walk.dens) continue;
-      var pos = n * PG + (hash(lane, n, 51) - 0.5) * 0.9 + base;
-      if (Math.floor(pos) !== along) continue;
-      var cross = cc + (hash(lane, n, 52) - 0.5) * 0.06, u = pos - along;
-      emitPed(px, py, kind === 'j' ? cross : u, kind === 'j' ? u : cross, Math.floor(hash(lane, n, 53) * PEDC.length), Math.floor(hash(lane, n, 54) * SKIN.length), 0);
+  var walks = info.walks || (info.walk ? [info.walk] : null);
+  if (walks) {                                                      // pavement streams along the avenue or street
+    for (var wi = 0; wi < walks.length; wi++) {
+      var wk = walks[wi], kind = wk.kind, side = wk.side, along = kind === 'j' ? j : i, lane = (kind === 'j' ? i : j) * 4 + side;
+      var dir = side ? 1 : -1, base = dir * t * (0.05 + 0.04 * hash(lane, 1, 49)), n0 = Math.ceil((along - base - 0.2) / PG), n1 = Math.floor((along + 1 - base + 0.2) / PG), cc = wk.c;
+      for (n = n0; n <= n1; n++) {
+        if (hash(lane, n, 50) > wk.dens) continue;
+        var pos = n * PG + (hash(lane, n, 51) - 0.5) * 0.9 + base;
+        if (Math.floor(pos) !== along) continue;
+        var cross = cc + (hash(lane, n, 52) - 0.5) * 0.06, u = pos - along;
+        emitPed(px, py, kind === 'j' ? cross : u, kind === 'j' ? u : cross, Math.floor(hash(lane, n, 53) * PEDC.length), Math.floor(hash(lane, n, 54) * SKIN.length), 0);
+      }
     }
   } else if ((info.g === 'plaza' || info.g === 'sand' || info.park) && !info.deco && !info.h && !info.court && hash(i, j, 60) < 0.2) {
     var ph = hash(i, j, 61) * 6.28, sp = 0.6 + hash(i, j, 62);

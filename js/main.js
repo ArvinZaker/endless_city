@@ -49,7 +49,7 @@ function frame(now) {
       emit(sp.e, px - sp.ox, sy0, sp.w, sp.h, 1);
       if (info.road) { if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); }
       else { if (info.g === 'water') emitShips(i, j, px, py, t); else emitPeds(i, j, info, px, py, t); }
-      if (sp.ov) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); }
+      if (sp.ov) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); if (info.hw) emitHwCars(i, j, info, px, py, t); }
     }
   }
   if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);

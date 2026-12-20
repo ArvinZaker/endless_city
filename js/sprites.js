@@ -75,20 +75,33 @@ function courtLines(g, Pt, info) {
 function groundDetails(g, Pt, info, r) {
   var gk = info.g, k;
   if (info.court) { courtLines(g, Pt, info); return; }
-  if (gk === 'road' || gk === 'minor') {
-    if (info.major && info.road !== 'x') {                       // sidewalk on the outer kerb, double line on the median seam
-      var s = info.side, o0 = s ? 0.86 : 0, o1 = s ? 1 : 0.14, m = s ? 0.04 : 0.96;
-      if (info.road === 'j') poly(g, [Pt(o0, 0, 0), Pt(o1, 0, 0), Pt(o1, 1, 0), Pt(o0, 1, 0)], GROUND.walk, true);
-      else poly(g, [Pt(0, o0, 0), Pt(0, o1, 0), Pt(1, o1, 0), Pt(1, o0, 0)], GROUND.walk, true);
-      g.strokeStyle = 'rgba(240,170,80,.55)'; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath();
-      var p0 = info.road === 'j' ? Pt(m, 0, 0) : Pt(0, m, 0), p1 = info.road === 'j' ? Pt(m, 1, 0) : Pt(1, m, 0);
-      g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); g.setLineDash([]);
-      if (r() < 0.5) lamp(g, Pt, info.road === 'j' ? (s ? 0.93 : 0.07) : 0.5, info.road === 'j' ? 0.5 : (s ? 0.93 : 0.07));
-    } else if (info.minor) {
+  if (info.alley) {                                              // an alley: a narrow strip of asphalt between paved ground, no markings
+    var aj = info.road === 'j', w0 = 0.3, w1 = 0.7;
+    poly(g, aj ? [Pt(w0, 0, 0), Pt(w1, 0, 0), Pt(w1, 1, 0), Pt(w0, 1, 0)] : [Pt(0, w0, 0), Pt(1, w0, 0), Pt(1, w1, 0), Pt(0, w1, 0)], GROUND.road, true);
+    if (r() < 0.2) lamp(g, Pt, aj ? 0.2 : 0.12, aj ? 0.12 : 0.2);
+  } else if (gk === 'road' || gk === 'minor') {
+    var wlk = function (a0, a1, b0, b1) { poly(g, [Pt(a0, b0, 0), Pt(a1, b0, 0), Pt(a1, b1, 0), Pt(a0, b1, 0)], GROUND.walk, true); };
+    function curb(a0, b0, a1, b1) { var p = Pt(a0, b0, 0), q = Pt(a1, b1, 0); g.strokeStyle = 'rgba(255,214,160,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+    function joints(aj2, c0, c1) { g.strokeStyle = 'rgba(20,10,4,.35)'; g.lineWidth = 0.6; g.beginPath(); for (var q = 0.25; q < 1; q += 0.25) { var p = aj2 ? Pt(c0, q, 0) : Pt(q, c0, 0), p2 = aj2 ? Pt(c1, q, 0) : Pt(q, c1, 0); g.moveTo(p[0], p[1]); g.lineTo(p2[0], p2[1]); } g.stroke(); }
+    if (info.major && info.road !== 'x') {                       // pavement on the outer kerb, a double line or a planted median on the seam
+      var s = info.side, sw = info.blvd ? 0.22 : 0.16, o0 = s ? 1 - sw : 0, o1 = s ? 1 : sw, m = s ? 0.04 : 0.96, aj3 = info.road === 'j';
+      if (aj3) { wlk(o0, o1, 0, 1); curb(s ? o0 : o1, 0, s ? o0 : o1, 1); joints(true, o0, o1); } else { wlk(0, 1, o0, o1); curb(0, s ? o0 : o1, 1, s ? o0 : o1); joints(false, o0, o1); }
+      if (info.blvd) {                                           // median strip with kerbs and grass
+        var m0 = s ? 0 : 0.9, m1 = s ? 0.1 : 1;
+        poly(g, aj3 ? [Pt(m0, 0, 0), Pt(m1, 0, 0), Pt(m1, 1, 0), Pt(m0, 1, 0)] : [Pt(0, m0, 0), Pt(1, m0, 0), Pt(1, m1, 0), Pt(0, m1, 0)], GROUND.grass, true);
+      } else {
+        g.strokeStyle = 'rgba(240,170,80,.55)'; g.lineWidth = 1; g.setLineDash([4, 4]); g.beginPath();
+        var p0 = aj3 ? Pt(m, 0, 0) : Pt(0, m, 0), p1 = aj3 ? Pt(m, 1, 0) : Pt(1, m, 0);
+        g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); g.setLineDash([]);
+      }
+      if (r() < 0.5) lamp(g, Pt, aj3 ? (s ? 0.93 : 0.07) : 0.5, aj3 ? 0.5 : (s ? 0.93 : 0.07));
+    } else if (info.minor) {                                     // a street: pavement on both sides, dashed centre line
+      var sj = info.road === 'j', sv = 0.12;
+      if (sj) { wlk(0, sv, 0, 1); wlk(1 - sv, 1, 0, 1); curb(sv, 0, sv, 1); curb(1 - sv, 0, 1 - sv, 1); } else { wlk(0, 1, 0, sv); wlk(0, 1, 1 - sv, 1); curb(0, sv, 1, sv); curb(0, 1 - sv, 1, 1 - sv); }
       g.strokeStyle = 'rgba(240,170,80,.3)'; g.lineWidth = 1; g.setLineDash([3, 5]); g.beginPath();
-      var a = info.road === 'j' ? Pt(0.5, 0, 0) : Pt(0, 0.5, 0), b = info.road === 'j' ? Pt(0.5, 1, 0) : Pt(1, 0.5, 0);
+      var a = sj ? Pt(0.5, 0, 0) : Pt(0, 0.5, 0), b = sj ? Pt(0.5, 1, 0) : Pt(1, 0.5, 0);
       g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]);
-      if (r() < 0.2) lamp(g, Pt, 0.12, 0.12);
+      if (r() < 0.2) lamp(g, Pt, 0.14, 0.14);
     } else if (info.road === 'x') {
       g.fillStyle = 'rgba(240,190,130,.26)';
       for (k = 0; k < 4; k++) { var u = 0.2 + k * 0.2; poly(g, [Pt(u, 0.03, 0), Pt(u + 0.08, 0.03, 0), Pt(u + 0.08, 0.13, 0), Pt(u, 0.13, 0)], 'rgba(240,190,130,.24)'); poly(g, [Pt(0.03, u, 0), Pt(0.13, u, 0), Pt(0.13, u + 0.08, 0), Pt(0.03, u + 0.08, 0)], 'rgba(240,190,130,.24)'); }
@@ -118,15 +131,22 @@ function makeSprite(i, j) {
   for (k = 0; k < caps.length; k++) capFl += caps[k].fl;
   var topFl = (info.h || 0) + capFl;
   if (info.fl) for (k = 0; k < info.fl.length; k++) topFl = Math.max(topFl, info.fl[k].f1);
-  var extra = (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + (info.h || info.fl || info.deco || info.crane || info.cont ? 4 : 0);
+  var extra = (info.trees ? 4 : 0) + (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + (info.h || info.fl || info.deco || info.crane || info.cont ? 4 : 0);
   var hpx = Math.max(topFl, extra) * FH + 14, sw = Math.ceil(TW + 8), sh;
   if (info.bridge) hpx = Math.max(hpx, BR_HD + 7.2 * FH + 14);
+  if (info.ramp) for (k = 0; k < info.ramp.length; k++) hpx = Math.max(hpx, Math.max(info.ramp[k].h0, info.ramp[k].h1) + 14);
   sh = Math.ceil(hpx + TH + 6);
   var pw = Math.ceil(sw * SQ), ph = Math.ceil(sh * SQ), ent = atlasAlloc(pw, ph, ck(i, j), cache), g = scratchCtx(pw, ph); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
   var ox = TW / 2 + 4, oy = sh - TH - 3, Pt = mkP(ox, oy);
   poly(g, [Pt(0, 0, 0), Pt(1, 0, 0), Pt(1, 1, 0), Pt(0, 1, 0)], GROUND[info.g] || GROUND.pave, true);
   groundDetails(g, Pt, info, rng);
+  if (info.trees) info.trees.forEach(function (q) {                  // street and median trees, smaller than park trees
+    var tcol = TREE[Math.floor(hash(i, j, 72) * 3)];
+    box(g, ox, oy, q[0] - 0.03, q[0] + 0.03, q[1] - 0.03, q[1] + 0.03, 0, FH * 0.8, TRUNK, { nostroke: true });
+    box(g, ox, oy, q[0] - 0.13, q[0] + 0.13, q[1] - 0.13, q[1] + 0.13, FH * 0.8, FH * 2, tcol); box(g, ox, oy, q[0] - 0.08, q[0] + 0.08, q[1] - 0.08, q[1] + 0.08, FH * 2, FH * 2.7, tcol);
+  });
   if (info.bridge) drawBridge(g, ox, oy, Pt, info, i, j);
+  if (info.ramp) drawRamps(g, ox, oy, Pt, info.ramp);
 
   if (info.deco === 'tree') {
     var tc = TREE[info.tv != null ? info.tv : Math.floor(rng() * 3)], tx = 0.3 + rng() * 0.4, ty = 0.3 + rng() * 0.4;
@@ -193,7 +213,7 @@ function makeSprite(i, j) {
   if (info.fl) for (k = 0; k < info.fl.length; k++) { var bx = info.fl[k]; box(g, ox, oy, 0.0, 1.0, 0.36, 0.64, bx.f0 * FH, bx.f1 * FH, PAL[(info.pal || 0) % PAL.length], { win: 'win', litp: 0.5, rng: rng, cols: 3 }); }
   uploadEntry(ent, pw, ph); avgArea += (sw * sh - avgArea) * 0.002;
   var res = { e: ent, w: sw, h: sh, ox: ox, oy: oy, info: info, q: SQ };
-  if (info.metro) res.ov = makeOverlay(i, j, info);
+  if (info.metro || info.hw) res.ov = makeOverlay(i, j, info);
   return res;
 }
 
@@ -201,7 +221,7 @@ function makeSprite(i, j) {
 var DECK = { top: '#3a2415', hi: '#e89a58', left: '#5a3820', right: '#22120a' }, PIL = { top: '#3a2415', hi: '#9a6a42', left: '#4a2e1b', right: '#1a0e07' };
 var CAN = { top: '#d9904a', hi: '#ffd08a', left: '#8f5628', right: '#3a1d0d' };
 function makeOverlay(i, j, info) {
-  var m = info.metro, deckY = HT * FH;
+  var m = info.metro || {}, deckY = HT * FH;
   var sh = Math.ceil((HT + 5) * FH + TH + 12), sw = Math.ceil(TW + 8);
   var pw = Math.ceil(sw * SQ), ph = Math.ceil(sh * SQ), ent = atlasAlloc(pw, ph, ck(i, j), ovCache), g = scratchCtx(pw, ph); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
   var ox = TW / 2 + 4, oy = sh - TH - 3, Pt = mkP(ox, oy), lowY = deckY - FH * 0.55;
@@ -224,6 +244,7 @@ function makeOverlay(i, j, info) {
       g.fillStyle = '#ffe2b0'; g.fillRect(sp[0] - 1.5, sp[1] - 1, 3, 2);
     }
   });
+  if (info.hw) drawViaduct(g, ox, oy, Pt, info, i, j);
   uploadEntry(ent, pw, ph);
   var o = { e: ent, w: sw, h: sh, ox: ox, oy: oy }; ovCache.set(ck(i, j), o); return o;
 }
@@ -251,39 +272,53 @@ function drawBridge(g, ox, oy, Pt, info, ci, cj) {
     box(g, ox, oy, 0, 1, 0, 1, HD - 3, HD, BR_DECK); box(g, ox, oy, 0.4, 0.6, 0.4, 0.6, 0, HD - 3, PIL, { noTop: true });
     return;
   }
-  var J = info.road === 'j', B = J ? info.bridge.J : info.bridge.I, lane = info.side, k0 = (J ? cj : ci) - B.start, N = B.N, type = B.type;
+  var J = info.road === 'j', B = J ? info.bridge.J : info.bridge.I, lane = info.side, k0 = (J ? cj : ci) - B.start, N = B.N, R = B.R, type = B.type;
+  var hA = deckH(B, k0), hB = deckH(B, k0 + 1), hM = deckH(B, k0 + 0.5), flat = hA === HD && hB === HD;
   var edge = lane === 0 ? 0.04 : 0.96, seamC = lane === 0 ? 0.96 : 0.04, c0 = lane === 0 ? 0 : 0.88, c1 = lane === 0 ? 0.12 : 1, th = type === 'beam' ? 5 : 3;
   function Q(sv, c, h) { return J ? Pt(c, sv, h) : Pt(sv, c, h); }          // sv along the bridge, c across, h height in px
   function Bx(a0, a1, b0, b1, y0, y1, col, o) { if (J) box(g, ox, oy, b0, b1, a0, a1, y0, y1, col, o); else box(g, ox, oy, a0, a1, b0, b1, y0, y1, col, o); }   // (along range, across range)
   function Ln(s0, c, h0, s1, h1) { var p = Q(s0, c, h0), q = Q(s1, c, h1); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
-  function poly2(f) { var p = Q(0, edge, f(k0)); g.beginPath(); g.moveTo(p[0], p[1]); for (var m = 1; m <= 6; m++) { p = Q(m / 6, edge, f(k0 + m / 6)); g.lineTo(p[0], p[1]); } g.stroke(); }
+  function slab(col, ca, cb, ya, yb, thick) {                              // a sloping slab: top at ya (start) and yb (end), thickness thick, across ca..cb
+    poly(g, [Q(0, cb, ya - thick), Q(1, cb, yb - thick), Q(1, cb, yb), Q(0, cb, ya)], J ? col.right : col.left, true);
+    poly(g, [Q(0, ca, ya), Q(1, ca, yb), Q(1, cb, yb), Q(0, cb, ya)], col.top, true);
+    g.strokeStyle = col.hi; g.lineWidth = 1; g.beginPath(); var p = Q(0, cb, ya), q = Q(1, cb, yb); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+  }
+  function poly2(f, u0, u1) {                                              // a curve over the flat part only
+    var on = false; g.beginPath();
+    for (var m = 0; m <= 6; m++) { var u = k0 + m / 6; if (u < u0 || u > u1) { on = false; continue; } var p = Q(m / 6, edge, f(u)); if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; }
+    g.stroke();
+  }
   g.lineJoin = 'round';
-  /* piers under the median every third cell; the cable types stand on their towers instead */
-  if (type !== 'susp' && type !== 'stay' && k0 % 3 === 1) Bx(0.38, 0.62, c0, c1, 0, HD - th, PIL, { noTop: true });
-  Bx(0, 1, 0, 1, HD - th, HD, BR_DECK);
-  g.strokeStyle = 'rgba(240,170,80,.55)'; g.lineWidth = 1; g.setLineDash([4, 4]); Ln(0, seamC, HD, 1, HD); g.setLineDash([]);
-  Bx(0, 1, lane === 0 ? 0 : 0.94, lane === 0 ? 0.06 : 1, HD, HD + FH * 0.4, BR_PAR, { nostroke: true });
-  if (k0 % 2 === 0) { var lp = Q(0.5, edge, HD + FH * 0.9), gr = g.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], 7); gr.addColorStop(0, 'rgba(255,200,120,.55)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(lp[0] - 7, lp[1] - 7, 14, 14); g.fillStyle = '#ffe2b0'; g.fillRect(lp[0] - 1, lp[1] - 1, 2, 2); }
+  var Nf = N - 2 * R;
+  /* piers under the median every third cell, up to the deck; the cable types stand on their towers instead */
+  if (type !== 'susp' && type !== 'stay' && k0 % 3 === 1 && hM > th + 2) Bx(0.38, 0.62, c0, c1, 0, hM - th, PIL, { noTop: true });
+  slab(BR_DECK, 0, 1, hA, hB, th);
+  g.strokeStyle = 'rgba(240,170,80,.55)'; g.lineWidth = 1; g.setLineDash([4, 4]); Ln(0, seamC, hA, 1, hB); g.setLineDash([]);
+  var pc0 = lane === 0 ? 0 : 0.94, pc1 = lane === 0 ? 0.06 : 1, pt = FH * 0.4;
+  poly(g, [Q(0, pc1, hA + pt), Q(1, pc1, hB + pt), Q(1, pc1, hB), Q(0, pc1, hA)], J ? BR_PAR.right : BR_PAR.left, true);
+  poly(g, [Q(0, pc0, hA + pt), Q(1, pc0, hB + pt), Q(1, pc1, hB + pt), Q(0, pc1, hA + pt)], BR_PAR.top, true);
+  if (k0 % 2 === 0) { var lp = Q(0.5, edge, hM + FH * 0.9), gr = g.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], 7); gr.addColorStop(0, 'rgba(255,200,120,.55)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(lp[0] - 7, lp[1] - 7, 14, 14); g.fillStyle = '#ffe2b0'; g.fillRect(lp[0] - 1, lp[1] - 1, 2, 2); }
   g.lineCap = 'round';
-  if (type === 'truss') {
+  var kf = k0 - R;                                                        // position inside the flat part
+  if (type === 'truss' && flat) {
     var Hc = HD + FH * 2.2, lo = HD + FH * 0.4, even = k0 % 2 === 0;
     g.strokeStyle = '#ffc98a'; g.lineWidth = 1.4; Ln(0, edge, Hc, 1, Hc); g.lineWidth = 1; g.strokeStyle = 'rgba(255,200,130,.85)';
     Ln(0, edge, lo, 0, Hc); Ln(0.5, edge, lo, 0.5, Hc);
     if (even) { Ln(0, edge, lo, 0.5, Hc); Ln(0.5, edge, Hc, 1, lo); } else { Ln(0, edge, Hc, 0.5, lo); Ln(0.5, edge, lo, 1, Hc); }
   } else if (type === 'arch') {
-    var AH = Math.min(6, 0.4 * N) * FH, rib = function (u) { var f = u / N; return HD + AH * 4 * f * (1 - f); };
-    g.strokeStyle = '#ffd08a'; g.lineWidth = 2; poly2(rib);
-    g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,205,140,.7)'; [0.1, 0.5, 0.9].forEach(function (sv) { var h = rib(k0 + sv); if (h > HD + FH * 0.6) Ln(sv, edge, HD + FH * 0.4, sv, h); });
+    var AH = Math.min(6, 0.4 * Nf) * FH, rib = function (u) { var f = (u - R) / Nf; return HD + AH * 4 * f * (1 - f); };
+    g.strokeStyle = '#ffd08a'; g.lineWidth = 2; poly2(rib, R, N - R);
+    g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,205,140,.7)'; [0.1, 0.5, 0.9].forEach(function (sv) { var u = k0 + sv; if (u < R || u > N - R) return; var h = rib(u); if (h > HD + FH * 0.6) Ln(sv, edge, HD + FH * 0.4, sv, h); });
   } else if (type === 'susp') {
-    var tA = 0.2 * N, tB = 0.8 * N, Ht = HD + FH * 6.4, ymin = HD + FH * 0.8, anc = HD + FH * 0.5;
-    var cab = function (u) { if (u <= tA) return anc + (Ht - anc) * (u / tA); if (u >= tB) return anc + (Ht - anc) * ((N - u) / (N - tB)); var f = (u - N / 2) / (N / 2 - tA); return ymin + (Ht - ymin) * f * f; };
-    g.strokeStyle = '#ffe0b0'; g.lineWidth = 1.5; poly2(cab);
+    var tA = R + 0.2 * Nf, tB = R + 0.8 * Nf, Ht = HD + FH * 6.4, ymin = HD + FH * 0.8, anc = HD + FH * 0.5, mid = R + Nf / 2;
+    var cab = function (u) { if (u <= tA) return anc + (Ht - anc) * ((u - R) / (tA - R)); if (u >= tB) return anc + (Ht - anc) * ((N - R - u) / (N - R - tB)); var f = (u - mid) / (Nf / 2 - 0.2 * Nf); return ymin + (Ht - ymin) * f * f; };
+    g.strokeStyle = '#ffe0b0'; g.lineWidth = 1.5; poly2(cab, R, N - R);
     g.lineWidth = 0.7; g.strokeStyle = 'rgba(255,205,140,.6)'; [0.25, 0.75].forEach(function (sv) { var u = k0 + sv; if (u > tA && u < tB) Ln(sv, edge, HD + FH * 0.4, sv, cab(u)); });
     [tA, tB].forEach(function (tu) { var sv = tu - k0; if (sv < 0 || sv >= 1) return;
       Bx(sv - 0.05, sv + 0.05, c0, c1, 0, Ht, BR_STEEL, { nostroke: true });
       Bx(sv - 0.035, sv + 0.035, 0, 1, Ht - FH * 0.9, Ht - FH * 0.4, BR_STEEL, { nostroke: true }); Bx(sv - 0.035, sv + 0.035, 0, 1, HD + FH * 2, HD + FH * 2.5, BR_STEEL, { nostroke: true }); });
   } else if (type === 'stay') {
-    var Hp = HD + FH * 6, ups = N < 24 ? [N / 2] : [0.3 * N, 0.7 * N];
+    var Hp = HD + FH * 6, ups = Nf < 24 ? [R + Nf / 2] : [R + 0.3 * Nf, R + 0.7 * Nf];
     ups.forEach(function (up) {
       var sv = up - k0;
       if (sv >= 0 && sv < 1) { Bx(sv - 0.05, sv + 0.05, c0, c1, 0, Hp, BR_STEEL, { nostroke: true }); Bx(sv - 0.035, sv + 0.035, 0, 1, Hp - FH * 1.4, Hp - FH * 0.9, BR_STEEL, { nostroke: true }); }
@@ -291,10 +326,66 @@ function drawBridge(g, ox, oy, Pt, info, ci, cj) {
       g.strokeStyle = 'rgba(255,217,160,.85)'; g.lineWidth = 0.9;
       for (var q = 1; q <= 6; q++) for (var sg = -1; sg <= 1; sg += 2) {
         var ud = up + sg * 0.7 * q;
-        if (ud < 0 || ud > N) continue;
+        if (ud < R || ud > N - R) continue;
         Ln(sv, edge, Hp - (7 - q) * FH * 0.5, ud - k0, HD + FH * 0.4);
       }
     });
   }
   g.lineCap = 'butt';
+}
+
+/* ----- ramp structures: ribbons of deck that run from one cell edge to another (straight or a quarter turn), rising or falling ----- */
+var RMID = { W: [0, 0.5], E: [1, 0.5], N: [0.5, 0], S: [0.5, 1] };
+function rampPoint(a, b, t) {
+  var ma = RMID[a], mb = RMID[b];
+  if ((a === 'W' && b === 'E') || (a === 'E' && b === 'W') || (a === 'N' && b === 'S') || (a === 'S' && b === 'N')) return [ma[0] + (mb[0] - ma[0]) * t, ma[1] + (mb[1] - ma[1]) * t];
+  var cx = (a === 'W' || b === 'W') ? 0 : 1, cy = (a === 'N' || b === 'N') ? 0 : 1, a0 = Math.atan2(ma[1] - cy, ma[0] - cx), a1 = Math.atan2(mb[1] - cy, mb[0] - cx), d = a1 - a0;
+  if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+  return [cx + 0.5 * Math.cos(a0 + d * t), cy + 0.5 * Math.sin(a0 + d * t)];
+}
+function drawRamps(g, ox, oy, Pt, ramps) {
+  var W2 = 0.17, th = 3, NS = 8;
+  ramps.forEach(function (rp) {
+    var pts = [], k;
+    for (k = 0; k <= NS; k++) {
+      var t = k / NS, p = rampPoint(rp.a, rp.b, t), q = rampPoint(rp.a, rp.b, Math.min(1, t + 0.02)), q0 = rampPoint(rp.a, rp.b, Math.max(0, t - 0.02));
+      var tx = q[0] - q0[0], ty = q[1] - q0[1], l = Math.hypot(tx, ty) || 1, nx = -ty / l, ny = tx / l;
+      pts.push({ x: p[0], y: p[1], h: rp.h0 + (rp.h1 - rp.h0) * t, l: [p[0] + nx * W2, p[1] + ny * W2], r: [p[0] - nx * W2, p[1] - ny * W2] });
+    }
+    var hm = (rp.h0 + rp.h1) / 2, pm = pts[NS >> 1];
+    if (hm > 9) box(g, ox, oy, pm.x - 0.05, pm.x + 0.05, pm.y - 0.05, pm.y + 0.05, 0, pm.h - th, PIL, { noTop: true });
+    function P3(c, h, dh) { return Pt(c[0], c[1], h + (dh || 0)); }
+    for (k = 0; k < NS; k++) {                                   // both side faces first, then the top over them
+      var A = pts[k], B = pts[k + 1];
+      poly(g, [P3(A.l, A.h - th), P3(B.l, B.h - th), P3(B.l, B.h), P3(A.l, A.h)], BR_DECK.right, true);
+      poly(g, [P3(A.r, A.h - th), P3(B.r, B.h - th), P3(B.r, B.h), P3(A.r, A.h)], BR_DECK.left, true);
+    }
+    for (k = 0; k < NS; k++) { var A2 = pts[k], B2 = pts[k + 1]; poly(g, [P3(A2.l, A2.h), P3(B2.l, B2.h), P3(B2.r, B2.h), P3(A2.r, A2.h)], BR_DECK.top, true); }
+    g.lineWidth = 1; ['l', 'r'].forEach(function (sd) { g.strokeStyle = 'rgba(255,214,160,.55)'; g.beginPath(); pts.forEach(function (q, n) { var pp = P3(q[sd], q.h); n ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1]); }); g.stroke(); });
+    g.strokeStyle = 'rgba(240,170,80,.5)'; g.setLineDash([3, 3]); g.beginPath(); pts.forEach(function (q, n) { var pp = Pt(q.x, q.y, q.h); n ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1]); }); g.stroke(); g.setLineDash([]);
+  });
+}
+
+/* ----- the elevated expressway: a slab on pier cross-heads, concrete barriers, lane lines and lamps; one slice per cell ----- */
+function drawViaduct(g, ox, oy, Pt, info, ci, cj) {
+  ['J', 'I'].forEach(function (ax) {
+    var H = info.hw[ax]; if (!H) return;
+    var J = ax === 'J', run = H.run, lane = H.lane, hA = hwHeight(run, H.u0), hB = hwHeight(run, H.u0 + 1), hM = hwHeight(run, H.u0 + 0.5), th = 4;
+    if (hM < 1) return;
+    function Q(sv, c, h) { return J ? Pt(c, sv, h) : Pt(sv, c, h); }
+    function Bx(a0, a1, b0, b1, y0, y1, col, o) { if (J) box(g, ox, oy, b0, b1, a0, a1, y0, y1, col, o); else box(g, ox, oy, a0, a1, b0, b1, y0, y1, col, o); }
+    var c0 = lane === 0 ? 0.88 : 0, c1 = lane === 0 ? 1 : 0.12, seam = lane === 0 ? 0.96 : 0.04;
+    if (hM > 12 && H.u0 % 2 === 0) {                                  // pier with a cross-head under the seam between the carriageways
+      Bx(0.4, 0.6, c0, c1, 0, hM - th - FH * 0.5, PIL, { noTop: true });
+      Bx(0.3, 0.7, 0, 1, hM - th - FH * 0.5, hM - th, PIL);
+    }
+    poly(g, [Q(0, 1, hA - th), Q(1, 1, hB - th), Q(1, 1, hB), Q(0, 1, hA)], J ? BR_DECK.right : BR_DECK.left, true);
+    poly(g, [Q(0, 0, hA), Q(1, 0, hB), Q(1, 1, hB), Q(0, 1, hA)], '#34241a', true);
+    g.lineWidth = 1; g.strokeStyle = 'rgba(240,170,80,.6)'; g.setLineDash([4, 4]); var p = Q(0, seam, hA), q = Q(1, seam, hB); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); g.setLineDash([]);
+    var oc = lane === 0 ? 0.08 : 0.92; g.strokeStyle = 'rgba(255,240,215,.55)'; p = Q(0, oc, hA); q = Q(1, oc, hB); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+    var b0 = lane === 0 ? 0 : 0.93, b1 = lane === 0 ? 0.07 : 1, bh = FH * 0.55, CONC = { top: '#9a7a5c', hi: '#d8b890', left: '#7a5c42', right: '#4a3624' };
+    poly(g, [Q(0, b1, hA + bh), Q(1, b1, hB + bh), Q(1, b1, hB), Q(0, b1, hA)], J ? CONC.right : CONC.left, true);
+    poly(g, [Q(0, b0, hA + bh), Q(1, b0, hB + bh), Q(1, b1, hB + bh), Q(0, b1, hA + bh)], CONC.top, true);
+    if (H.u0 % 2 === 0 && hM > 8) { var lp = Q(0.5, lane === 0 ? 0.04 : 0.96, hM + bh + FH * 0.9), gr = g.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], 8); gr.addColorStop(0, 'rgba(255,190,100,.6)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(lp[0] - 8, lp[1] - 8, 16, 16); g.fillStyle = '#ffd9a0'; g.fillRect(lp[0] - 1, lp[1] - 1, 2, 2); Bx(0.48, 0.52, lane === 0 ? 0.02 : 0.96, lane === 0 ? 0.06 : 1, hM + bh, hM + bh + FH * 0.9, PIL, { nostroke: true }); }
+  });
 }

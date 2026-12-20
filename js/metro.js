@@ -15,13 +15,13 @@ function branchSeg(s, seg, trunkFn, tag) {
 var mjCache = new Map();
 function metroJ(a, seg) {                                     // avenue at i=a*P, stretch seg along j
   var k = 'J' + a + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = (trunkJ(a) || branchSeg(a, seg, trunkI, 65)) && dry(a * P, seg * P + 5) && dry(a * P, seg * P) && dry(a * P, (seg + 1) * P);
+  v = !HJ(a) && (trunkJ(a) || branchSeg(a, seg, trunkI, 65)) && dry(a * P, seg * P + 5) && dry(a * P, seg * P) && dry(a * P, (seg + 1) * P);
   if (mjCache.size > 20000) mjCache.clear();
   mjCache.set(k, v); return v;
 }
 function metroI(c, seg) {
   var k = 'I' + c + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = (trunkI(c) || branchSeg(c, seg, trunkJ, 68)) && dry(seg * P + 5, c * P) && dry(seg * P, c * P) && dry((seg + 1) * P, c * P);
+  v = !HI(c) && (trunkI(c) || branchSeg(c, seg, trunkJ, 68)) && dry(seg * P + 5, c * P) && dry(seg * P, c * P) && dry((seg + 1) * P, c * P);
   mjCache.set(k, v); return v;
 }
 function stationAt(axis, s, seg) {
