@@ -38,7 +38,8 @@ function metroI(c, seg) {                                      // lines never cr
 }
 function stationAt(axis, s, seg) {
   var f = axis === 'J' ? metroJ : metroI;
-  return !f(s, seg - 1) || !f(s, seg + 1) || hash(s, seg, axis === 'J' ? 64 : 67) < 0.5;
+  var q = mod(seg, 12);                                          // a station at each end of a line, and where a very long line is cut into runs
+  return !f(s, seg - 1) || !f(s, seg + 1) || q === 0 || q === 11;
 }
 /* what the cell carries: for each axis the avenue, the stretch, the track centre line c (the seam between the two lanes) and its arms */
 function metroInfo(i, j) {
@@ -70,7 +71,7 @@ function runOf(axis, street, seg) {
   while (s1 < w1 && f(street, s1 + 1)) s1++;
   key = axis + street + ',' + s0 + ',' + s1; r = runCache.get(key);
   if (r) return r;
-  r = { lo: s0 * P + 1.4, hi: (s1 + 1) * P + 1.6, ph: hash(street, s0, 44), per: 70 + hash(street, s0, 45) * 60 };
+  r = { lo: s0 * P + 6, hi: s1 * P + 6, ph: hash(street, s0, 44), per: 70 + hash(street, s0, 45) * 60 };
   if (runCache.size > 3000) runCache.clear();
   runCache.set(key, r); return r;
 }

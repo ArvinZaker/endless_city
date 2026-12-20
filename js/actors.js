@@ -17,35 +17,76 @@ function vehOf(lane, n, d) {
   ci = Math.floor(c * 3); return { t: 'semi', len: 1.05, col: TRUCKC[ci], cab: CABC[cb], k: 'semi' + ci + '_' + cb };
 }
 function emitCars(i, j, info, px, py, t) {
-  if (reduce || !CFG.traffic || info.ramp || !(info.major || (info.minor && !info.alley))) return;
+  if (reduce || !CFG.traffic || info.ramp || info.cds || !(info.major || (info.minor && !info.alley))) return;
   var kinds = info.road === 'x' ? ['j', 'i'] : [info.road], occ = info.major ? 0.62 : 0.2;
   for (var kk = 0; kk < kinds.length; kk++) {
     var kind = kinds[kk], lf = info.bridge ? function (pos) { return bridgeLift(info, kind, pos); } : null;
     if (info.major) streamAve(i, j, kind, px, py, t, occ, lf); else streamCars(i, j, kind, px, py, t, occ, 1, 0, 1, lf);
   }
 }
-/* Avenue traffic moves in step with the lights. Every car in a lane shares one cycle: the whole lane advances two slots while its light is green and stands
-   still, queued behind the stop line, while it is red. The slots are spaced so that, standing, every car sits exactly behind a line and none inside a crossing. */
-var CYC = 24, SL = 2.5;
-function sgD(axis, t) { var tt = axis ? t + 12 : t, c = Math.floor(tt / CYC), u = tt - c * CYC; return 2 * SL * c + 2 * SL * smooth(clamp((u - 0.5) / 10, 0, 1)); }
-function sigState(axis, t) { var u = (t + (axis ? 12 : 0)) % CYC; return (u >= 0.3 && u < 9.5) ? 0 : (u >= 9.5 && u < 11) ? 1 : 2; }
-function streamAve(i, j, kind, px, py, t, occ, liftFn) {
-  var along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, li = mod(lane, P), dir = li ? -1 : 1, D = sgD(kind === 'j' ? 0 : 1, t), base = dir * D, off = dir > 0 ? -0.45 : 2.45;
-  var lc = li === 0 ? 0.6 : 0.4, n0 = Math.ceil((along - off - base - 0.95) / SL), n1 = Math.floor((along + 1 - off - base + 0.4) / SL);
-  for (var n = n0; n <= n1; n++) {
+/* Avenue traffic. Every car drives on its own: it rolls at the lane speed, brakes to the stop line of a signalled crossing if the light is not green when it
+   gets there, waits, and moves off again. Nothing is simulated. A car's position is a pure function of time: walk the last few stop lines it passed, delay it
+   by each red it met (a car that has waited leaves exactly when the light turns green, so its past is forgotten after a stop), then let it queue behind the car
+   ahead. Every crossing has its own phase, so the lights are not all alike. */
+var CYC = 24, SL = 2.5, VEL = 1.1, KB = 8, MARG = 70, CHAIN = 14, laneCache = new Map(), laneT = -1, lineCache = new Map();
+function sigState(axis, t, th) { var u = (((t + th + (axis ? 12 : 0)) % CYC) + CYC) % CYC; return (u >= 0.3 && u < 10.8) ? 0 : (u >= 10.8 && u < 12) ? 1 : 2; }
+function nextGo(a, axis, th) { var u = (((a + th + (axis ? 12 : 0)) % CYC) + CYC) % CYC; return (u >= 0.3 && u < 10.8) ? a : a + (u < 0.3 ? 0.3 - u : CYC - u + 0.3); }
+function sigPhase(bi, bj) { return hash(bi, bj, 43) * CYC; }
+function lineOf(kind, bl, k) {
+  var key = kind + bl + '|' + k, r = lineCache.get(key);
+  if (r) return r;
+  var bi = kind === 'j' ? bl : k, bj = kind === 'j' ? k : bl, inf = cellInfo(bi * P, bj * P);
+  r = { sig: !!inf.sig, th: sigPhase(bi, bj) };
+  if (lineCache.size > 6000) lineCache.clear();
+  lineCache.set(key, r);
+  return r;
+}
+function carAlone(kind, lane, dir, u0, t, vel, cL) {
+  vel = vel || VEL; cL = cL === undefined ? (dir > 0 ? -0.45 : -2.45) : cL;
+  var bl = Math.floor(lane / P), ax = kind === 'j' ? 0 : 1, nat = u0 + vel * t, m0 = Math.floor((nat - cL) / P) - KB, D = 0;
+  for (var m = m0; ; m++) {
+    var uL = m * P + cL, ta = (uL - u0) / vel + D;
+    if (ta > t) break;
+    var ln = lineOf(kind, bl, dir > 0 ? m : -m);
+    if (!ln.sig) continue;
+    var dep = nextGo(ta, ax, ln.th);
+    if (t < dep) return uL;
+    D += dep - ta;
+  }
+  return u0 + vel * (t - D);
+}
+var TAU = [-0.7, 0, 0.7];
+function laneCars(kind, lane, dir, cidx, t, occ) {
+  if (t !== laneT) { laneCache.clear(); laneT = t; }
+  var key = kind + lane + '|' + cidx + '|' + occ, e = laneCache.get(key);
+  if (e) return e;
+  var lo = cidx * 24 - 2, hi = cidx * 24 + 26, nLo = Math.floor((lo - VEL * t - 2) / SL), nHi = Math.ceil((hi + MARG + CHAIN - VEL * t) / SL), out = [], lead = null;
+  for (var n = nHi; n >= nLo; n--) {
     if (hash(lane, n, 42) > occ) continue;
-    var pos = n * SL + off + base + (hash(lane, n, 41) - 0.5) * 0.1;
-    if (Math.floor(pos + 0.55) < along || Math.floor(pos - 0.2) > along) continue;
-    var d = kind === 'j' ? district(lane, n * SL) : district(n * SL, lane), v = vehOf(lane, n, d);
-    if (Math.floor(pos + v.len / 2) !== along) continue;
+    var u0 = n * SL + (hash(lane, n, 41) - 0.5) * 0.4, d = kind === 'j' ? district(lane, n * SL) : district(n * SL, lane), v = vehOf(lane, n, d), xs = [], sum = 0;
+    for (var q = 0; q < 3; q++) {
+      var x = carAlone(kind, lane, dir, u0, t + TAU[q]);
+      if (lead) x = Math.min(x, lead.xs[q] - ((lead.v.len + v.len) / 2 + 0.3));
+      xs.push(x); sum += x;
+    }
+    var car = { n: n, u: sum / 3, v: v, xs: xs }; out.push(car); lead = car;
+  }
+  laneCache.set(key, out);
+  return out;
+}
+function streamAve(i, j, kind, px, py, t, occ, liftFn) {
+  var along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, li = mod(lane, P), dir = li ? -1 : 1, lc = li === 0 ? 0.6 : 0.4;
+  var uc = dir > 0 ? along : -along - 1, cars = laneCars(kind, lane, dir, Math.floor(uc / 24), t, occ);
+  for (var q = 0; q < cars.length; q++) {
+    var car = cars[q], pos = dir * car.u, v = car.v;
+    if (pos < along - 1.2 || pos > along + 1.6 || Math.floor(pos + v.len / 2) !== along) continue;
     var c = pos - along, lift = liftFn ? liftFn(pos) : 0, ca = kind === 'j' ? lc : c, cb2 = kind === 'j' ? c : lc;
     var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); });
     emitActor(A, px + (ca - cb2) * TW / 2, py + (ca + cb2) * TH / 2 - lift, 1);
   }
 }
-/* cars parked along the kerb: both sides of a street, the kerb lane of an avenue */
 function emitParked(i, j, info, px, py) {
-  if (reduce || !CFG.traffic || S < 0.7 || info.road === 'x' || info.bridge || info.alley || info.svc || info.lane === 'bus') return;
+  if (reduce || !CFG.traffic || S < 0.7 || info.road === 'x' || info.bridge || info.alley || info.cds || info.svc || info.lane === 'bus') return;
   var sides;
   if (info.minor) sides = [[0.3, 1], [0.7, -1]];
   else if (info.major && info.walk) { var s = info.side; sides = [[s ? 0.72 : 0.28, s ? -1 : 1]]; }
@@ -140,20 +181,32 @@ function emitPed(px, py, a, b, ci, si, lift) {                    // a, b in cel
   });
   emitActor(A, px + (a - b) * TW / 2, py + (a + b) * TH / 2 - (lift || 0), 1);
 }
+var PV = 0.4, pedCache = new Map(), pedT = -1;
+function pedChunk(kind, lane, side, dir, cidx, t, dens, sig) {
+  if (t !== pedT) { pedCache.clear(); pedT = t; }
+  var key = kind + lane + '|' + side + '|' + cidx + '|' + (sig ? 1 : 0), e = pedCache.get(key);
+  if (e) return e;
+  var lo = cidx * 24 - 2, hi = cidx * 24 + 26, lid = lane * 4 + side, nLo = Math.floor((lo - PV * t - 2) / PG), nHi = Math.ceil((hi + 40 - PV * t) / PG), out = [];
+  for (var n = nLo; n <= nHi; n++) {
+    if (hash(lid, n, 50) > dens) continue;
+    var u0 = n * PG + (hash(lid, n, 51) - 0.5) * 0.9;
+    out.push({ n: n, u: sig ? carAlone(kind, lane, dir, u0, t, PV, dir > 0 ? -0.35 : -2.35) : u0 + PV * t });
+  }
+  pedCache.set(key, out);
+  return out;
+}
 function emitPeds(i, j, info, px, py, t) {
   if (reduce || !CFG.peds || S < 0.8) return;
   var n;
   var walks = info.walks || (info.walk ? [info.walk] : null);
-  if (walks) {                                                      // pavement streams along the avenue or street
+  if (walks) {                                                      // pavement streams along the avenue or street; on an avenue they wait at the kerb for their light and cross with it
     for (var wi = 0; wi < walks.length; wi++) {
-      var wk = walks[wi], kind = wk.kind, side = wk.side, along = kind === 'j' ? j : i, lane = (kind === 'j' ? i : j) * 4 + side;
-      var dir = side ? 1 : -1, base = dir * t * (0.05 + 0.04 * hash(lane, 1, 49)), n0 = Math.ceil((along - base - 0.2) / PG), n1 = Math.floor((along + 1 - base + 0.2) / PG), cc = wk.c;
-      for (n = n0; n <= n1; n++) {
-        if (hash(lane, n, 50) > wk.dens) continue;
-        var pos = n * PG + (hash(lane, n, 51) - 0.5) * 0.9 + base;
-        if (Math.floor(pos) !== along) continue;
-        var cross = cc + (hash(lane, n, 52) - 0.5) * 0.06, u = pos - along;
-        emitPed(px, py, kind === 'j' ? cross : u, kind === 'j' ? u : cross, Math.floor(hash(lane, n, 53) * PEDC.length), Math.floor(hash(lane, n, 54) * SKIN.length), 0);
+      var wk = walks[wi], kind = wk.kind, side = wk.side, along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, dir = side ? 1 : -1, cc = wk.c;
+      var uc = dir > 0 ? along : -along - 1, list = pedChunk(kind, lane, side, dir, Math.floor(uc / 24), t, wk.dens, !!wk.sig);
+      for (var q = 0; q < list.length; q++) {
+        var pos = dir * list[q].u; if (Math.floor(pos) !== along) continue;
+        var nn = list[q].n, lid = lane * 4 + side, cross = cc + (hash(lid, nn, 52) - 0.5) * 0.06, u = pos - along;
+        emitPed(px, py, kind === 'j' ? cross : u, kind === 'j' ? u : cross, Math.floor(hash(lid, nn, 53) * PEDC.length), Math.floor(hash(lid, nn, 54) * SKIN.length), 0);
       }
     }
   } else if (info.deco === 'net') {                                                              // a volleyball game: four players jumping at the net
@@ -174,17 +227,19 @@ function emitTrains(i, j, info, px, py, t) {
   if (reduce || !CFG.trains || !info.metro) return;
   var m = info.metro, ax;
   for (ax = 0; ax < 2; ax++) {
-    var L = ax === 0 ? m.J : m.I; if (!L || L.c !== 0) continue;           // each line is emitted once, from its second lane
+    var L = ax === 0 ? m.J : m.I; if (!L) continue;
     var run = runOf(ax === 0 ? 'J' : 'I', L.street, L.seg), along = ax === 0 ? j : i;
     for (var k = 0; k < 2; k++) {
-      var off = k === 0 ? -0.16 : 0.16, u = t / run.per + run.ph + k * 0.5, fr = u - Math.floor(u), pp = 1 - Math.abs(2 * fr - 1), e = smooth(clamp((pp - 0.08) / 0.84, 0, 1));
-      var lo = run.lo + TLEN / 2, hi = run.hi - TLEN / 2, x = lo + (hi - lo) * e;
+      var off = k === 0 ? -0.16 : 0.16, across = (L.c === 1 ? 1 : 0) + off;       // each train is emitted from the cell whose ground it stands on, so station walls and pillars paint over it correctly
+      if (across < 0 || across >= 1) continue;
+      var u = t / run.per + run.ph + k * 0.5, fr = u - Math.floor(u), pp = 1 - Math.abs(2 * fr - 1), e = smooth(clamp((pp - 0.08) / 0.84, 0, 1));
+      var x = run.lo + (run.hi - run.lo) * e;                                      // platform centre to platform centre
       for (var c = 0; c < 3; c++) {
         var cx = x + (c - 1) * (TCAR + 0.05);
         if (Math.floor(cx + TCAR / 2) !== along) continue;
         var rel = cx - along, A = actorSprite('tr' + ax, 64, 70, 32, 56, function (g) {
           var WO = { nostroke: true, win: 'win', cols: 5, litp: 1, rng: mulberry(11 + ax) }; if (ax === 0) box(g, 32, 40, 0.4, 0.6, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0, FH * 1.5, TRAIN, WO); else box(g, 32, 40, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0.4, 0.6, 0, FH * 1.5, TRAIN, WO); });
-        var a = ax === 0 ? off : rel, b = ax === 0 ? rel : off;
+        var a = ax === 0 ? across : rel, b = ax === 0 ? rel : across;
         emitActor(A, px + (a - b) * TW / 2, py + (a + b) * TH / 2 - HT * FH - 1, 1);
       }
     }
@@ -275,15 +330,18 @@ function drawBirds(t, dt, x0, y0, x1, y1) {
     var f = flocks[n]; f.x += f.vx * dt / 1000; f.y += f.vy * dt / 1000;
     if (f.x < x0 - mx) f.x += mxw; else if (f.x > x1 + mx) f.x -= mxw;
     if (f.y < y0 - mx) f.y += myh; else if (f.y > y1 + mx) f.y -= myh;
-    var sp = Math.hypot(f.vx, f.vy), hx = f.vx / sp, hy = f.vy / sp, qx = -hy, qy = hx;
-    ctx.strokeStyle = f.gull ? '#fff1d6' : '#f6c88a'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var sp = Math.hypot(f.vx, f.vy), hx = f.vx / sp, hy = f.vy / sp, qx = -hy, qy = hx, col = f.gull ? '#fff3dc' : '#e9b57a';
     for (var k = 0; k < f.n; k++) {
-      var row = Math.ceil(k / 2), side = k % 2 ? 1 : -1, bx = f.x - hx * row * 9 + qx * side * row * 7 * (k ? 1 : 0), by = f.y - hy * row * 9 + qy * side * row * 7 * (k ? 1 : 0) + Math.sin(t * 0.8 + k) * 2;
-      var fl = Math.sin(t * 5.5 + f.ph + k * 1.3) * 2.2, ux = qx * 5, uy = qy * 5;
-      ctx.beginPath(); ctx.moveTo(bx - ux - hx * 2.5, by - uy - hy * 2.5 - fl);
-      ctx.quadraticCurveTo(bx - ux * 0.45, by - uy * 0.45 - fl * 0.2 - 2.2, bx, by);
-      ctx.quadraticCurveTo(bx + ux * 0.45, by + uy * 0.45 - fl * 0.2 - 2.2, bx + ux - hx * 2.5, by + uy - hy * 2.5 - fl); ctx.stroke();
-      ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(bx - 1, by - 1, 2, 2);
+      var row = Math.ceil(k / 2), side = k % 2 ? 1 : -1, bx = f.x - hx * row * 12 + qx * side * row * 9 * (k ? 1 : 0), by = f.y - hy * row * 12 + qy * side * row * 9 * (k ? 1 : 0) + Math.sin(t * 0.8 + k) * 2.5;
+      var fl = Math.sin(t * 6 + f.ph + k * 1.7), sz = f.gull ? 5.5 : 4.4, wy = (fl * 0.5 + 0.35) * sz;           // flap: wing tips swing above and below the body
+      ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(bx + 3, by + 16, sz * 0.9, sz * 0.35, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = col;
+      [-1, 1].forEach(function (w) {                                                                   // a wing is a swept triangle from the shoulder
+        var tx = bx + qx * w * sz * 1.3 - hx * sz * 0.45, ty = by + qy * w * sz * 0.75 - hy * sz * 0.45 - wy;
+        ctx.beginPath(); ctx.moveTo(bx + hx * sz * 0.45, by + hy * sz * 0.45); ctx.lineTo(tx, ty); ctx.lineTo(tx - hx * sz * 0.5, ty - hy * sz * 0.5); ctx.lineTo(bx - hx * sz * 0.45, by - hy * sz * 0.45); ctx.closePath(); ctx.fill();
+      });
+      ctx.beginPath(); ctx.ellipse(bx, by, sz * 0.6, sz * 0.26, Math.atan2(hy, hx), 0, 6.3); ctx.fill();   // body
+      ctx.beginPath(); ctx.arc(bx + hx * sz * 0.55, by + hy * sz * 0.55, sz * 0.2, 0, 6.3); ctx.fill();   // head
     }
   }
 }
@@ -292,7 +350,7 @@ function drawBirds(t, dt, x0, y0, x1, y1) {
    Boulevards get a taller pole. The lamps follow the same cycle that the cars obey. */
 function emitSignals(i, j, info, px, py, t) {
   if (reduce || !CFG.lights || !info.sig || S < 0.7) return;
-  var sg = info.sig, ax = (sg.cx === sg.cy) ? 0 : 1, st = sigState(ax, t), big = sg.n === 2;
+  var sg = info.sig, ax = (sg.cx === sg.cy) ? 0 : 1, st = sigState(ax, t, sigPhase(Math.floor(i / P), Math.floor(j / P))), big = sg.n === 2;
   var A = actorSprite('sig|' + st + '|' + (big ? 1 : 0), 20, 56, 10, 48, function (g) {
     var hh = big ? FH * 3.0 : FH * 2.3;
     box(g, 10, 48, -0.025, 0.025, -0.025, 0.025, 0, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });

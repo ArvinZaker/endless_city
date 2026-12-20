@@ -289,9 +289,28 @@ function blockLayout(bi, bj) {
   if (r < 0.08 + (1 - d) * 0.08) tpl = 'single';
   else if (r < 0.28) tpl = 'splitI'; else if (r < 0.44) tpl = 'splitJ'; else if (r < 0.64) tpl = 'cross';
   else if (r < 0.78) tpl = 'rowsI'; else if (r < 0.9) tpl = 'rowsJ'; else tpl = 'T';
+  if (d > 0.05 && d < 0.85 && !hwRun('J', bi, bj) && !hwRun('J', bi + 1, bj) && !hwRun('I', bj, bi) && !hwRun('I', bj + 1, bi) && !metroJ(bi, bj) && !metroJ(bi + 1, bj) && !metroI(bj, bi) && !metroI(bj + 1, bi) &&
+      hash(bi, 0, 98) >= 0.2 && hash(bi + 1, 0, 98) >= 0.2 && hash(0, bj, 98) >= 0.2 && hash(0, bj + 1, 98) >= 0.2 && rng() < 0.15) tpl = 'cul';
   function road(x0, y0, w, h, dir) { var al = rng() < 0.28 - 0.1 * d; for (var x = x0; x < x0 + w; x++) for (var y = y0; y < y0 + h; y++) grid[y * 8 + x] = al ? { g: 'pave', road: dir, minor: true, alley: true } : { g: 'minor', road: dir, minor: true }; }
   var ki = R(rng, 2, 5), kj = R(rng, 2, 5);
-  if (tpl === 'single') parcels.push({ x: 0, y: 0, w: 8, h: 8 });
+  if (tpl === 'cul') {                                             // a dead-end street with a turning circle and a tree in the middle; houses all around it
+    var side = Math.floor(rng() * 4), len = R(rng, 2, 4), kc = R(rng, 3, 4), dr = side < 2 ? 'j' : 'i';
+    var Tc = function (x, y) { return side === 0 ? [x, y] : side === 1 ? [x, 8 - y] : side === 2 ? [y, x] : [8 - y, x]; };
+    var put = function (x, y, c) { var q = Tc(x + 0.5, y + 0.5); grid[Math.floor(q[1]) * 8 + Math.floor(q[0])] = c; };
+    var bc = Tc(kc + 0.5, len + 1.5);
+    for (var yy = 0; yy < len; yy++) put(kc, yy, { g: 'minor', road: dr, minor: true });
+    for (var bx = 0; bx < 3; bx++) for (var by = 0; by < 3; by++) {
+      var qc = Tc(kc - 1 + bx + 0.5, len + by + 0.5), cx0 = Math.floor(qc[0]), cy0 = Math.floor(qc[1]), lcx = bc[0] - cx0, lcy = bc[1] - cy0;
+      put(kc - 1 + bx, len + by, { g: 'minor', road: dr, minor: true, cds: { cx: lcx, cy: lcy }, walks: [], trees: (bx === 1 && by === 1) ? [[lcx, lcy]] : null });
+    }
+    var rects = [[0, 0, kc, len], [kc + 1, 0, 7 - kc, len], [0, len, kc - 1, 8 - len], [kc + 2, len, 6 - kc, 8 - len], [kc - 1, len + 3, 3, 5 - len]];
+    rects.forEach(function (q) {
+      if (q[2] <= 0 || q[3] <= 0) return;
+      var a0 = Tc(q[0], q[1]), a1 = Tc(q[0] + q[2], q[1] + q[3]);
+      parcels.push({ x: Math.min(a0[0], a1[0]), y: Math.min(a0[1], a1[1]), w: Math.abs(a1[0] - a0[0]), h: Math.abs(a1[1] - a0[1]) });
+    });
+  }
+  else if (tpl === 'single') parcels.push({ x: 0, y: 0, w: 8, h: 8 });
   else if (tpl === 'splitI') { road(ki, 0, 1, 8, 'j'); parcels.push({ x: 0, y: 0, w: ki, h: 8 }, { x: ki + 1, y: 0, w: 7 - ki, h: 8 }); }
   else if (tpl === 'splitJ') { road(0, kj, 8, 1, 'i'); parcels.push({ x: 0, y: 0, w: 8, h: kj }, { x: 0, y: kj + 1, w: 8, h: 7 - kj }); }
   else if (tpl === 'cross') { ki = R(rng, 3, 4); kj = R(rng, 3, 4); road(ki, 0, 1, 8, 'j'); road(0, kj, 8, 1, 'i'); parcels.push({ x: 0, y: 0, w: ki, h: kj }, { x: ki + 1, y: 0, w: 7 - ki, h: kj }, { x: 0, y: kj + 1, w: ki, h: 7 - kj }, { x: ki + 1, y: kj + 1, w: 7 - ki, h: 7 - kj }); }
@@ -453,7 +472,7 @@ function hwInfo(i, j) {
    A diamond (highway with an avenue, every third crossing at most) has one ramp in each corner: it climbs beside the highway in the
    green verge and then slides sideways over three cells into the deck, so it joins as a proper merge lane. Where two highways cross
    there is a cloverleaf: a loop in each quarter and a direct ramp for the right turns. ----- */
-var ichKindCache = new Map(), ichCache = new Map(), RAMP_W = 0.3;
+var ichKindCache = new Map(), ichCache = new Map(), RAMP_W = 0.5;
 function ichgKind(A, C) {
   var key = A + ',' + C, v = ichKindCache.get(key); if (v !== undefined) return v;
   v = null;
@@ -481,17 +500,24 @@ function withHeights(xy, h0, h1, keep) {                       // heights rise s
 function rotQ(p, k) { var x = p[0], y = p[1]; for (var q = 0; q < k; q++) { var t = x; x = -y; y = t; } return [x, y]; }
 function ichgPaths(A, C) {
   var key = A + ',' + C, v = ichCache.get(key); if (v) return v;
-  var kind = ichgKind(A, C), Ox = A * P + 1, Oy = C * P + 1, paths = [], sx, sy, k, n;
+  var kind = ichgKind(A, C), Ox = A * P + 1, Oy = C * P + 1, paths = [], sx, sy, k, n, merge = null;
   if (kind === 'diamond') {
-    var rj = hwRun('J', A, C - 1), J = rj && rj === hwRun('J', A, C), run = J ? rj : hwRun('I', C, A), H = run.H, L = 4, T = 3;
+    var rj = hwRun('J', A, C - 1), J = rj && rj === hwRun('J', A, C), run = J ? rj : hwRun('I', C, A), H = run.H, st = 0.15, W = RAMP_W, mg = [];
+    /* A ramp, seen from the avenue outwards (s is the distance from the crossing): it climbs in the verge, slides in beside the deck, runs along the outer lane as
+       a parallel acceleration lane, and tapers away into that lane; the deck's edge barrier opens along the parallel stretch. Cars carry on along the lane. */
     for (sx = -1; sx <= 1; sx += 2) for (sy = -1; sy <= 1; sy += 2) {
-      var pts = [], x0 = sx * 2.5, xe = sx * 1.0, st = 0.15;
-      for (n = 0; n * st <= L; n++) pts.push([x0, sy * (1 + n * st)]);
-      for (n = 1; n * st <= T; n++) { var u = n * st / T, e = u * u * (3 - 2 * u); pts.push([x0 + (xe - x0) * e, sy * (1 + L + n * st)]); }
-      var hs = pts.map(function (p, idx) { return idx * st <= L ? H * (idx * st) / L : H; });
-      var xy = pts.map(function (p, idx) { return J ? [Ox + p[0], Oy + p[1], hs[idx]] : [Ox + p[1], Oy + p[0], hs[idx]]; });
-      paths.push({ pts: xy, fwd: sx * sy < 0 ? 1 : -1, w: RAMP_W });
+      var xy = [], nr = 0, s, e;
+      for (s = 1; s <= 19; s += st) {
+        var x, w = W, h = H * smooth(clamp((s - 1) / 4.6, 0, 1));
+        if (s < 5.6) x = 2.5; else if (s < 8.6) { e = smooth((s - 5.6) / 3); x = 2.5 + (1 + W / 2 - 2.5) * e; } else if (s < 11.2) x = 1 + W / 2;
+        else if (s < 14) { e = smooth((s - 11.2) / 2.8); w = W * (1 - e); x = 1 + w / 2; } else { e = smooth(clamp((s - 14) / 2.2, 0, 1)); x = 1 - 0.22 * e; w = 0; }
+        if (s <= 14) nr++;
+        if (s >= 8.6 && s <= 14) mg.push(J ? ck(Math.floor(Ox + sx * 0.5 - (sx > 0 ? 0 : 0)), Math.floor(Oy + sy * s)) : ck(Math.floor(Ox + sy * s), Math.floor(Oy + sx * 0.5)));
+        xy.push(J ? [Ox + sx * x, Oy + sy * s, h, w] : [Ox + sy * s, Oy + sx * x, h, w]);
+      }
+      paths.push({ pts: xy, nr: nr, fwd: sx * sy < 0 ? 1 : -1, w: W });
     }
+    merge = new Set(mg);
   } else if (kind === 'clover') {
     var H1 = HWH, H2 = HWH2;
     for (k = 0; k < 4; k++) {
@@ -520,16 +546,16 @@ function ichgPaths(A, C) {
       } else piece.idx.push(q);
     }
   });
-  v = { kind: kind, paths: paths, cells: cells }; ichCache.set(key, v); if (ichCache.size > 400) ichCache.clear();
+  v = { kind: kind, paths: paths, cells: cells, merge: merge }; ichCache.set(key, v); if (ichCache.size > 400) ichCache.clear();
   return v;
 }
 function rampAt(i, j) {
   var bi = Math.floor(i / P), bj = Math.floor(j / P), out = null;
-  for (var A = bi; A <= bi + 1; A++) for (var C = bj; C <= bj + 1; C++) {
+  for (var A = bi - 1; A <= bi + 2; A++) for (var C = bj - 1; C <= bj + 2; C++) {
     if (!ichgKind(A, C)) continue;
     var c = ichgPaths(A, C).cells.get(ck(i, j)); if (!c) continue;
     out = out || [];
-    c.list.forEach(function (pc) { var f = pc.idx, a = Math.max(0, f[0] - 1), b = Math.min(pc.path.pts.length - 1, f[f.length - 1] + 1), pts = []; for (var q = a; q <= b; q++) pts.push([pc.path.pts[q][0] - i, pc.path.pts[q][1] - j, pc.path.pts[q][2]]); out.push({ pts: pts, w: pc.path.w, path: pc.path }); });
+    c.list.forEach(function (pc) { var f = pc.idx, a = Math.max(0, f[0] - 1), b = Math.min(pc.path.pts.length - 1, f[f.length - 1] + 1), pts = []; var nr = pc.path.nr || 1e9; for (var q = a; q <= b; q++) if (q < nr) pts.push([pc.path.pts[q][0] - i, pc.path.pts[q][1] - j, pc.path.pts[q][2], pc.path.pts[q][3]]); out.push({ pts: pts, w: pc.path.w, path: pc.path }); });
   }
   return out;
 }
@@ -553,13 +579,25 @@ function subAt(i, j, li, lj, bi, bj) {                       // an entrance on t
 }
 function dry(i, j) { var s = streetBlocks(i, j); for (var k = 0; k < s.length; k++) if (s[k].t === 'water') return false; return true; }
 
+function mergeAt(i, j) {
+  var bi = Math.floor(i / P), bj = Math.floor(j / P), key = ck(i, j);
+  for (var A = bi - 1; A <= bi + 2; A++) for (var C = bj - 1; C <= bj + 2; C++) if (ichgKind(A, C) === 'diamond' && ichgPaths(A, C).merge.has(key)) return true;
+  return false;
+}
 function computeInfo(i, j) {
   var ov = overrides.get(i + ',' + j);
   if (ov) return ov;
-  var o = computeInfo0(i, j), rp = rampAt(i, j);
-  return rp ? Object.assign({}, o, { rp: rp }) : o;
+  var o = computeInfo0(i, j), rp = rampAt(i, j), hm = o.hw && mergeAt(i, j);
+  return rp || hm ? Object.assign({}, o, rp ? { rp: rp } : {}, hm ? { hwm: true } : {}) : o;
 }
 function armRoad(i, j) { return !!cellInfo(i, j).road; }
+function endsInWater(i, j, axis) {                       // the road runs into open water within two cells, with no bridge to carry it on
+  for (var d = 1; d <= 2; d++) for (var sg = -1; sg <= 1; sg += 2) {
+    var a = axis === 'j' ? i : i + sg * d, b = axis === 'j' ? j + sg * d : j;
+    if (roadKind(a, b) === 'water' && !bridgeAt(a, b)) return true;
+  }
+  return false;
+}
 function computeInfo0(i, j) {
   var li = mod(i, P), lj = mod(j, P), bi = Math.floor(i / P), bj = Math.floor(j / P);
   if (li < 2 || lj < 2) {
@@ -570,6 +608,7 @@ function computeInfo0(i, j) {
     var hw0 = hwInfo(i, j), m0 = metroInfo(i, j);
     if (o.road === 'x') {                                      // lights only where four roads meet; a three-way, a bend or a dead end needs none
       var bJ = hash(bi, 0, 98) < 0.2, bI = hash(0, bj, 98) < 0.2, ich = ichgKind(bi, bj);
+      o.walks = [{ kind: 'j', side: li, c: li ? 0.93 : 0.07, dens: 0.5, sig: true }, { kind: 'i', side: lj, c: lj ? 0.93 : 0.07, dens: 0.5, sig: true }];
       if ((armRoad(bi * P, bj * P - 5) && armRoad(bi * P, bj * P + 5) && armRoad(bi * P - 5, bj * P) && armRoad(bi * P + 5, bj * P)) || ich === 'diamond') o.sig = { n: (bJ || bI || ich) ? 2 : 1, cx: li, cy: lj };
     }
     else if (!hw0 && !m0) {                                  // a quiet waterfront: the road gives way to a promenade or a beach
@@ -580,10 +619,15 @@ function computeInfo0(i, j) {
         if (sk < 0.55) { var bu = hash(i, j, 111); return { g: 'sand', deco: bu < 0.12 ? 'umbrella' : bu < 0.2 ? 'lounger' : null, uv: Math.floor(hash(i, j, 112) * 3), rot: li < 2 }; }
       }
     }
+    if (o.road !== 'x' && !hw0 && !m0 && endsInWater(i, j, o.road)) {   // a street that runs into the water ends in a seawalk or a beach, never in a bare kerb
+      var ek = hash(Math.floor(i / P), Math.floor(j / P), o.road === 'j' ? 115 : 116), ed = hash(i, j, 117);
+      if (ek < 0.5) return { g: 'quay', walk: { kind: o.road, side: o.side, c: 0.5, dens: 0.9 }, deco: ed < 0.25 ? 'bench' : ed < 0.45 ? 'planter' : null, uv: Math.floor(hash(i, j, 118) * 3), rot: o.road === 'j', promen: true };
+      return { g: 'sand', deco: ed < 0.15 ? 'umbrella' : ed < 0.25 ? 'lounger' : null, uv: Math.floor(hash(i, j, 119) * 3), rot: o.road === 'j' };
+    }
     if (o.road !== 'x') {
       var bl = o.road === 'j' ? hash(bi, 0, 98) < 0.2 : hash(0, bj, 98) < 0.2, al = o.road === 'j' ? j : i;
       o.blvd = bl;
-      if (!bl) { var lt = hash(o.road === 'j' ? bi : bj, o.road === 'j' ? 5 : 6, 105); o.lane = lt < 0.28 ? 'bus' : lt < 0.45 ? 'bike' : null; } o.walk = { kind: o.road, side: o.side, c: o.side ? 0.93 : 0.07, dens: bl ? 0.8 : 0.5 };
+      if (!bl) { var lt = hash(o.road === 'j' ? bi : bj, o.road === 'j' ? 5 : 6, 105); o.lane = lt < 0.28 ? 'bus' : lt < 0.45 ? 'bike' : null; } o.walk = { kind: o.road, side: o.side, c: o.side ? 0.93 : 0.07, dens: bl ? 0.8 : 0.5, sig: true };
       var tr = [];                                          // street trees on the pavement; boulevards also plant the median
       if (bl ? al % 2 === 0 : hash(i, j, 70) < 0.18) tr.push(o.road === 'j' ? [o.side ? 0.93 : 0.07, 0.5] : [0.5, o.side ? 0.93 : 0.07]);
       if (bl && al % 2 === 1) tr.push(o.road === 'j' ? [o.side ? 0.05 : 0.95, 0.5] : [0.5, o.side ? 0.05 : 0.95]);

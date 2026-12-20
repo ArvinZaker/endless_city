@@ -32,6 +32,10 @@ This replaced an earlier version that kept one canvas per cell. That one flicker
 
 Zooming never redraws anything. Sprite detail follows the zoom level in steps and is capped so that what is in view always fits in memory.
 
+## Streets that end
+
+Some blocks hold a cul-de-sac: a short street off an avenue ending in a turning circle with a tree in the middle, and houses all round it. A street that runs into open water never stops at a bare kerb: its last cells turn into a seawalk with benches and planters, or a small beach.
+
 ## The towers
 
 Plans are modules. A building is a plan (a footprint with heights per cell) plus a small kit of ornaments chosen at random for each cell, so two towers of the same style are rarely the same tower.
@@ -50,7 +54,7 @@ A few avenues carry an expressway. Rules we settled on:
 - **Raised or sunken.** Some are viaducts on piers. Others are cut-and-cover trenches like the expressways of American cities, with a retaining wall and a fence along the rim. A sunken run never crosses another highway.
 - **They end gracefully.** Every run needs at least three dry blocks, and its deck eases down to street level over about seven cells, so it simply becomes an avenue again. It never stops in mid-air.
 - **Buffers.** Beside a highway there is a service road, then a green verge, then low sheds, supermarkets and car parks. Nobody puts a tower next to a motorway.
-- **Interchanges are rare and spaced out.** A diamond (the simple kind, with an avenue) appears at most every third crossing. Each ramp climbs through the verge and slides sideways into the deck over three cells, so it joins as a proper merge lane. Traffic lights sit where the ramps meet the avenue. Where two highways cross there is a cloverleaf: a loop in each quarter and a direct ramp for right turns, one highway lifted above the other.
+- **Interchanges are rare and spaced out.** A diamond (the simple kind, with an avenue) appears at most every third crossing. Each ramp is drawn the way a driver meets it: it climbs in the verge, slides in beside the deck, runs along the outer lane as a parallel acceleration lane (the deck's edge barrier opens along it), and tapers away into that lane. Off-ramps are the same shape travelled the other way. Cars carry on along the lane. Traffic lights sit where the ramps meet the avenue. Where two highways cross there is a cloverleaf: a loop in each quarter and a direct ramp for right turns, one highway lifted above the other.
 
 ## The metro
 
@@ -71,9 +75,11 @@ Ships are cut into one slice per cell and each slice is painted in its own cell'
 
 ## Traffic
 
-Cars on avenues move **stop and go, together with the lights**. Every car in a lane shares one cycle: the whole lane advances two slots while its light is green, then stands queued behind the stop line while it is red. The slots are spaced so that a standing car always sits behind a line and never inside a crossing. This is a trick: the lane is one conveyor, not a hundred separately thinking drivers. It lets the city run for hours, at any time you jump to, with no simulation.
+Cars on avenues drive on their own. Each one rolls at lane speed, brakes to the stop line of a signalled crossing if the light is not green when it gets there, waits, and moves off again, while the cars behind it queue up close. Nothing is simulated: a car's position is a pure function of time. We walk the last few stop lines it passed and delay it by each red it met. A car that has waited leaves exactly when the light turns green, so its past is forgotten after a stop and a short look back is exact. Every crossing has its own light phase, so the lights are not all alike. This is what lets the city run at any moment you jump to, with no state.
 
-Streets, alleys and ramps have their own quieter traffic. Cars on the ramps drive along the ramp.
+Streets, alleys and ramps have their own quieter traffic. Cars on the ramps drive along the ramp and on into the outer lane of the highway.
+
+Pedestrians walk the pavements the same way. At a signalled crossing they wait at the kerb and cross with the green. Where there is no signal they just walk on.
 
 The fleet follows real roads: mostly white, black, silver and grey, a few blue and red, yellow taxis (more of them downtown), plus SUVs, box trucks, buses and semis.
 
@@ -111,6 +117,6 @@ The button in the top bar opens them. They are remembered in the browser.
 ## What is not done
 
 - Blocks are all the same size. Avenues sit on a fixed grid of 10 cells, and highways, bridges and the metro all depend on that. Inside a block, parcels can be long thin strips, but the blocks themselves do not vary in shape yet.
-- Cars stop on a shared cycle; they do not react to each other.
-- Pedestrians do not wait at crossings.
-- Dead ends and cul-de-sacs do not exist yet, so there is no special pavement treatment for them.
+- Cars follow the car ahead only when queuing at a light; there is no overtaking, no turning and no accidents.
+- Cars on a dead-end street vanish at its end instead of turning round.
+- Birds are drawn on a flat overlay (a few small flapping silhouettes), not as models. three.js is in the repo for offline renders of 3D models into pictures; this city draws its own sprites with WebGL2, so it does not use it at runtime.
