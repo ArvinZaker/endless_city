@@ -131,7 +131,7 @@ function makeSprite(i, j) {
   for (k = 0; k < caps.length; k++) capFl += caps[k].fl;
   var topFl = (info.h || 0) + capFl;
   if (info.fl) for (k = 0; k < info.fl.length; k++) topFl = Math.max(topFl, info.fl[k].f1);
-  var extra = (info.trees ? 4 : 0) + (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + (info.h || info.fl || info.deco || info.crane || info.cont ? 4 : 0);
+  var extra = (info.trees ? 4 : 0) + (info.sub ? 3 : 0) + (info.deco === 'tree' ? 4 : info.crane ? 8 : info.cont ? 4 : info.deco ? 2 : 0) + (info.roof ? 2 : 0) + (info.h || info.fl || info.deco || info.crane || info.cont ? 4 : 0);
   var hpx = Math.max(topFl, extra) * FH + 14, sw = Math.ceil(TW + 8), sh;
   if (info.bridge) hpx = Math.max(hpx, BR_HD + 7.2 * FH + 14);
   if (info.ramp) for (k = 0; k < info.ramp.length; k++) hpx = Math.max(hpx, Math.max(info.ramp[k].h0, info.ramp[k].h1) + 14);
@@ -147,6 +147,7 @@ function makeSprite(i, j) {
   });
   if (info.bridge) drawBridge(g, ox, oy, Pt, info, i, j);
   if (info.ramp) drawRamps(g, ox, oy, Pt, info.ramp);
+  if (info.sub) drawSubway(g, ox, oy, Pt, info.sub);
 
   if (info.deco === 'tree') {
     var tc = TREE[info.tv != null ? info.tv : Math.floor(rng() * 3)], tx = 0.3 + rng() * 0.4, ty = 0.3 + rng() * 0.4;
@@ -387,5 +388,21 @@ function drawViaduct(g, ox, oy, Pt, info, ci, cj) {
     poly(g, [Q(0, b1, hA + bh), Q(1, b1, hB + bh), Q(1, b1, hB), Q(0, b1, hA)], J ? CONC.right : CONC.left, true);
     poly(g, [Q(0, b0, hA + bh), Q(1, b0, hB + bh), Q(1, b1, hB + bh), Q(0, b1, hA + bh)], CONC.top, true);
     if (H.u0 % 2 === 0 && hM > 8) { var lp = Q(0.5, lane === 0 ? 0.04 : 0.96, hM + bh + FH * 0.9), gr = g.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], 8); gr.addColorStop(0, 'rgba(255,190,100,.6)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(lp[0] - 8, lp[1] - 8, 16, 16); g.fillStyle = '#ffd9a0'; g.fillRect(lp[0] - 1, lp[1] - 1, 2, 2); Bx(0.48, 0.52, lane === 0 ? 0.02 : 0.96, lane === 0 ? 0.06 : 1, hM + bh, hM + bh + FH * 0.9, PIL, { nostroke: true }); }
+  });
+}
+
+/* subway entrance: a stair hood with a lit doorway, a rail, and two lamp posts with glowing green globes */
+function drawSubway(g, ox, oy, Pt, sb) {
+  var J = sb.kind === 'j', c = sb.c, cw = 0.085;
+  function Bx(a0, a1, b0, b1, y0, y1, col, o) { if (J) box(g, ox, oy, b0, b1, a0, a1, y0, y1, col, o); else box(g, ox, oy, a0, a1, b0, b1, y0, y1, col, o); }   // (along, across)
+  var HOOD = { top: '#4a3424', hi: '#d8a068', left: '#8a5a34', right: '#3a2414' }, DOOR = { top: '#ffd89a', hi: '#fff0c8', left: '#ffcf80', right: '#c89040' }, POST = { top: '#2a1a10', hi: '#7a5a3a', left: '#3a2616', right: '#1a0e06' };
+  Bx(0.28, 0.72, c - cw, c + cw, 0, FH * 0.75, HOOD);
+  Bx(0.3, 0.7, c - cw - 0.004, c + cw + 0.004, FH * 0.08, FH * 0.55, DOOR, { nostroke: true });          // the lit stairwell mouth, on both faces
+  Bx(0.28, 0.72, c - cw - 0.01, c + cw + 0.01, FH * 0.75, FH * 0.85, HOOD, { nostroke: true });
+  [0.2, 0.8].forEach(function (a) {
+    Bx(a - 0.012, a + 0.012, c - 0.012, c + 0.012, 0, FH * 1.5, POST, { nostroke: true });
+    var p = J ? Pt(c, a, FH * 1.6) : Pt(a, c, FH * 1.6), gr = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], 7);
+    gr.addColorStop(0, 'rgba(120,255,200,.75)'); gr.addColorStop(1, 'rgba(80,220,170,0)'); g.fillStyle = gr; g.fillRect(p[0] - 7, p[1] - 7, 14, 14);
+    g.fillStyle = '#c8ffe8'; g.fillRect(p[0] - 1.2, p[1] - 1.2, 2.4, 2.4);
   });
 }

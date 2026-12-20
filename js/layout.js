@@ -437,6 +437,16 @@ function interchangeAt(grid, bi, bj) {
     }
   }
 }
+/* ----- subway: lines run under some avenues; every station has entrance kiosks on the pavement just off its crossing ----- */
+function SJ(a) { return hash(a, 0, 100) < 0.14; }
+function SI(c) { return hash(0, c, 100) < 0.14; }
+function subStation(ax, a, C) { return (ax === 'J' ? SJ(a) : SI(a)) && hash(a, C, ax === 'J' ? 101 : 102) < 0.6 && (ax === 'J' ? dry(a * P, C * P) : dry(C * P, a * P)); }
+function subAt(i, j, li, lj, bi, bj) {                       // an entrance on the outer kerb, two cells off the crossing, alternating sides
+  var r = null;
+  if (li < 2 && lj >= 2) { if (lj === 2 && li === 0 && subStation('J', bi, bj)) r = { kind: 'j', c: 0.08 }; else if (lj === 9 && li === 1 && subStation('J', bi, bj + 1)) r = { kind: 'j', c: 0.92 }; }
+  if (!r && lj < 2 && li >= 2) { if (li === 2 && lj === 0 && subStation('I', bj, bi)) r = { kind: 'i', c: 0.08 }; else if (li === 9 && lj === 1 && subStation('I', bj, bi + 1)) r = { kind: 'i', c: 0.92 }; }
+  return r;
+}
 function dry(i, j) { var s = streetBlocks(i, j); for (var k = 0; k < s.length; k++) if (s[k].t === 'water') return false; return true; }
 
 function computeInfo(i, j) {
@@ -455,6 +465,7 @@ function computeInfo(i, j) {
       if (bl ? al % 2 === 0 : hash(i, j, 70) < 0.18) tr.push(o.road === 'j' ? [o.side ? 0.93 : 0.07, 0.5] : [0.5, o.side ? 0.93 : 0.07]);
       if (bl && al % 2 === 1) tr.push(o.road === 'j' ? [o.side ? 0.05 : 0.95, 0.5] : [0.5, o.side ? 0.05 : 0.95]);
       if (tr.length) o.trees = tr;
+      var sb = subAt(i, j, li, lj, bi, bj); if (sb) { o.sub = sb; o.trees = null; }
     }
     var m = metroInfo(i, j); if (m) o.metro = m;
     var hw = hwInfo(i, j); if (hw) o.hw = hw;
