@@ -1,6 +1,6 @@
 'use strict';
 /* Shared state, randomness, palettes and the camera. Loaded first; every other file reads these globals. */
-var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+var cv = document.getElementById('c'), ov = document.getElementById('o'), ctx = ov.getContext('2d');
 var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0, SQ = dpr > 1 ? 2 : 1.5;   // SQ: sprite resolution
 var QS = location.search;
 var SHOT = /[?&]shot\b/.test(QS);
@@ -53,6 +53,6 @@ var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e40
 
 /* ----- camera. World pixels are drawn at a fixed scale; S zooms the whole canvas so zooming never rebuilds a sprite ----- */
 var TW = 64, TH = 32, FH = 9, Z = 1, S = 1, camX = 0, camY = 0;
-var cache = new Map(), infoCache = new Map(), spriteBudget = 0, cacheBytes = 0;
+var cache = new Map(), infoCache = new Map(), spriteBudget = 0, avgArea = 14000;
 function ck(i, j) { return (i + 1048576) * 2097152 + (j + 1048576); }   // numeric key: no string building per cell per frame
-function flush() { cache.clear(); cacheBytes = 0; infoCache.clear(); if (typeof shipCache !== 'undefined') shipCache.clear(); }
+function flush() { cache.clear(); actorCache.clear(); ovCache.clear(); atlasReset(); infoCache.clear(); if (typeof shipCache !== 'undefined') shipCache.clear(); }

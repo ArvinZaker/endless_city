@@ -1,6 +1,7 @@
 :root { color-scheme: dark; --cu: #e0904f; --cu-hi: #ffd596; --cu-dim: #7a4a2a; }
 html, body { margin: 0; height: 100%; background: #140c08; overflow: hidden; overscroll-behavior: none; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+canvas#o { pointer-events: none; }
 canvas.drag { cursor: grabbing; }
 canvas.edit { cursor: crosshair; }
 .ui { font: 12px/1.4 "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--cu); text-shadow: 0 1px 3px #000; box-sizing: border-box; }

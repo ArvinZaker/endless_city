@@ -1,6 +1,6 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
-var dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
+var holes = 0, dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
 var BG = '#150d09', mT = QS.match(/[?&]t=(\d+)/), SHOTT = mT ? +mT[1] : 40, mZ = QS.match(/[?&]z=([\d.]+)/);
@@ -19,9 +19,6 @@ function frame(now) {
     if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dtD * 0.018; camY -= dtD * 0.009; }
   }
   if (zT && Math.abs(zT - S) > 0.0008) zoomAt(S + (zT - S) * (1 - Math.exp(-dt / 85)), zAx, zAy); else zT = 0;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
-  ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (W / 2 + camX * S), dpr * (H / 2 + camY * S));
   var vx0 = -W / 2 / S - camX, vx1 = W / 2 / S - camX, vy0 = -H / 2 / S - camY, vy1 = H / 2 / S - camY;
   var maxH = (MAXF + 14) * FH + 30, xs = [vx0 - TW, vx1 + TW], ys = [vy0 - TH * 2, vy1 + maxH + TH], imin = 1e9, imax = -1e9, jmin = 1e9, jmax = -1e9;
   for (var a = 0; a < 2; a++) for (var b = 0; b < 2; b++) {
@@ -29,40 +26,46 @@ function frame(now) {
     imin = Math.min(imin, ci); imax = Math.max(imax, ci); jmin = Math.min(jmin, cj); jmax = Math.max(jmax, cj);
   }
   imin = Math.floor(imin) - 1; imax = Math.ceil(imax) + 1; jmin = Math.floor(jmin) - 1; jmax = Math.ceil(jmax) + 1;
-  var need = dpr * S; SQ = need < 0.9 ? 0.75 : need < 1.25 ? 1 : need < 1.75 ? 1.5 : 2;   // sprite detail follows the zoom, so far views stay light
-  spriteBudget = SHOT ? 1e9 : 9;
+  /* sprite detail follows the zoom, held down so the cells in view always fit in the atlas */
+  var need = dpr * S, zq = need < 0.6 ? 0.5 : need < 0.9 ? 0.75 : need < 1.25 ? 1 : need < 1.75 ? 1.5 : 2;
+  var vis = (imax - imin + 1) * (jmax - jmin + 1) * 0.6 * 1.4, memq = Math.sqrt(0.55 * CAP_PX / (vis * avgArea));
+  SQ = zq; while (SQ > 0.5 && SQ > memq) SQ = SQ <= 0.75 ? 0.5 : SQ <= 1 ? 0.75 : SQ <= 1.5 ? 1 : 1.5;
+  spriteBudget = SHOT ? 1e9 : (frameNo < 90 || holes > 30 ? 16 : 9); holes = 0;
   var t = SHOT ? SHOTT : now / 1000;
+  instN = 0;
   for (var s = imin + jmin; s <= imax + jmax; s++) {
     var i0 = Math.max(imin, s - jmax), i1 = Math.min(imax, s - jmin);
     for (var i = i0; i <= i1; i++) {
       var j = s - i, px = (i - j) * TW / 2, py = (i + j) * TH / 2;
       if (px < vx0 - TW * 1.5 || px > vx1 + TW * 1.5 || py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
-      var sp = sprite(i, j), info;
-      if (!sp) {                                       // not built yet: flat ground so there are no holes while moving
-        info = cellInfo(i, j); ctx.fillStyle = GROUND[info.g] || GROUND.pave;
-        ctx.beginPath(); ctx.moveTo(px, py - 0.5); ctx.lineTo(px + TW / 2 + 0.5, py + TH / 2); ctx.lineTo(px, py + TH + 0.5); ctx.lineTo(px - TW / 2 - 0.5, py + TH / 2); ctx.fill();
-        continue;
+      var sp = sprite(i, j);
+      if (!sp) {                                       // not built yet: a flat tile of the ground colour holds the place, so there are never holes
+        holes++; var gi = cellInfo(i, j), gk = GROUND[gi.g] ? gi.g : 'pave';
+        var gs = actorSprite('gnd|' + gk, 66, 36, 33, 2, function (g) { g.fillStyle = GROUND[gk]; g.beginPath(); g.moveTo(33, 1.5); g.lineTo(65.5, 17); g.lineTo(33, 34.5); g.lineTo(0.5, 17); g.closePath(); g.fill(); });
+        emitActor(gs, px, py, 1); continue;
       }
-      info = sp.info;
-      var sy0 = py - sp.oy, top = sp.ov ? Math.min(sy0, py - sp.ov.oy) : sy0;
+      var info = sp.info, sy0 = py - sp.oy, top = sp.ov ? Math.min(sy0, py - sp.ov.oy) : sy0;
       if (top > vy1 || sy0 + sp.h < vy0) continue;      // nothing of this cell (sprite or metro overlay) reaches the screen
-      ctx.drawImage(sp.c, px - sp.ox, sy0, sp.w, sp.h);
-      if (info.road) { if (S > 0.55) drawCars(i, j, info, px, py, t, info.bridge ? BR_HD : 0); drawPeds(i, j, info, px, py, t); }
-      else { if (info.g === 'water') drawShips(i, j, px, py, t); else drawPeds(i, j, info, px, py, t); }
-      if (sp.ov) { ctx.drawImage(sp.ov.c, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h); drawTrain(i, j, info, px, py, t); }
+      emit(sp.e, px - sp.ox, sy0, sp.w, sp.h, 1);
+      if (info.road) { if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); }
+      else { if (info.g === 'water') emitShips(i, j, px, py, t); else emitPeds(i, j, info, px, py, t); }
+      if (sp.ov) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); }
     }
   }
-  if (!SHOT) prefetch(imin, imax, jmin, jmax);
+  if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);
+  drawFrame();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);          // overlay: birds and the build cursor
+  ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (W / 2 + camX * S), dpr * (H / 2 + camY * S));
   if (!birdsReady) { initBirds(vx0, vy0, vx1, vy1); birdsReady = true; }
   drawBirds(t, dt, vx0, vy0, vx1, vy1);
   if (mode && ghost) drawGhost();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   var ci0 = Math.round(((-camX) / (TW / 2) + (-camY) / (TH / 2)) / 2), cj0 = Math.round(((-camY) / (TH / 2) - (-camX) / (TW / 2)) / 2);
   posEl.textContent = ci0 + ' , ' + cj0;
   if (!SHOT) requestAnimationFrame(frame);
 }
 /* build sprites just outside the view, a slice of the ring per frame, so panning finds them ready */
 function prefetch(imin, imax, jmin, jmax) {
+  if (atlasFill() > 0.6) return;                       // the atlas is for what is in view first; the ring only fills spare room
   var M = 7, i0 = imin - M, j0 = jmin - M, w = imax - imin + 1 + 2 * M, h = jmax - jmin + 1 + 2 * M, n = w * h, t0 = performance.now();
   spriteBudget = 3.5;
   for (var k = 0; k < 500 && spriteBudget > 0; k++) {
@@ -135,7 +138,7 @@ window.addEventListener('keydown', function (e) {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
 });
 
-function resize() { W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); if (SHOT) requestAnimationFrame(frame); }
+function resize() { W = innerWidth; H = innerHeight; cv.width = ov.width = Math.round(W * dpr); cv.height = ov.height = Math.round(H * dpr); if (SHOT) requestAnimationFrame(frame); }
 addEventListener('resize', resize); resize();
 S = W < 600 ? 0.6 : 0.8;
 if (mZ) S = clamp(+mZ[1], MINZ, MAXZ);

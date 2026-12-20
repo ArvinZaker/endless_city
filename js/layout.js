@@ -341,6 +341,8 @@ function roadKind(i, j) {                                    // 'road' | 'park' 
    The kind follows the span: beam or truss when short, through arch, cable-stayed or suspension when long. Every avenue cell
    over water carries the run it belongs to, so the deck is continuous. ----- */
 var BR_HD = 3.4 * FH, brCache = new Map();
+function deckH(B, u) { return BR_HD; }
+function bridgeLift(info, kind, pos) { var B = kind === 'j' ? info.bridge.J : info.bridge.I; return B ? deckH(B, pos - B.start) : 0; }
 function wetSeg(ax, a, seg) { return ax === 'J' ? roadKind(a * P, seg * P + 5) === 'water' : roadKind(seg * P + 5, a * P) === 'water'; }
 function bridgeRun(ax, a, seg) {
   var key = ax + a + ',' + seg, v = brCache.get(key); if (v !== undefined) return v;
@@ -377,6 +379,7 @@ function computeInfo(i, j) {
     if (rk === 'water') return bridgeAt(i, j) || { g: 'water' };
     if (rk === 'park') return parkCell(i, j);
     var o = { g: 'road', road: (li < 2 && lj < 2) ? 'x' : (li < 2 ? 'j' : 'i'), major: true, side: li < 2 && lj < 2 ? 0 : (li < 2 ? li : lj) };
+    if (o.road !== 'x') o.walk = { kind: o.road, side: o.side, c: o.side ? 0.93 : 0.07, dens: 0.5 };
     var m = metroInfo(i, j); if (m) o.metro = m;
     return o;
   }

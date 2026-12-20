@@ -122,8 +122,7 @@ function makeSprite(i, j) {
   var hpx = Math.max(topFl, extra) * FH + 14, sw = Math.ceil(TW + 8), sh;
   if (info.bridge) hpx = Math.max(hpx, BR_HD + 7.2 * FH + 14);
   sh = Math.ceil(hpx + TH + 6);
-  var cvs = document.createElement('canvas'); cvs.width = Math.ceil(sw * SQ); cvs.height = Math.ceil(sh * SQ);
-  var g = cvs.getContext('2d'); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
+  var pw = Math.ceil(sw * SQ), ph = Math.ceil(sh * SQ), ent = atlasAlloc(pw, ph, ck(i, j), cache), g = scratchCtx(pw, ph); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
   var ox = TW / 2 + 4, oy = sh - TH - 3, Pt = mkP(ox, oy);
   poly(g, [Pt(0, 0, 0), Pt(1, 0, 0), Pt(1, 1, 0), Pt(0, 1, 0)], GROUND[info.g] || GROUND.pave, true);
   groundDetails(g, Pt, info, rng);
@@ -192,7 +191,8 @@ function makeSprite(i, j) {
     else if (info.roof === 2 && !caps.length) { box(g, ox, oy, 0.36, 0.64, 0.36, 0.64, yy, yy + FH * 1.2, { top: '#6a5238', hi: '#b08a5e', left: '#42321f', right: '#1f160d' }); box(g, ox, oy, 0.32, 0.68, 0.32, 0.68, yy + FH * 1.2, yy + FH * 1.5, pal); }
   }
   if (info.fl) for (k = 0; k < info.fl.length; k++) { var bx = info.fl[k]; box(g, ox, oy, 0.0, 1.0, 0.36, 0.64, bx.f0 * FH, bx.f1 * FH, PAL[(info.pal || 0) % PAL.length], { win: 'win', litp: 0.5, rng: rng, cols: 3 }); }
-  var res = { c: cvs, w: sw, h: sh, ox: ox, oy: oy, info: info, by: cvs.width * cvs.height * 4, q: SQ };
+  uploadEntry(ent, pw, ph); avgArea += (sw * sh - avgArea) * 0.002;
+  var res = { e: ent, w: sw, h: sh, ox: ox, oy: oy, info: info, q: SQ };
   if (info.metro) res.ov = makeOverlay(i, j, info);
   return res;
 }
@@ -203,8 +203,7 @@ var CAN = { top: '#d9904a', hi: '#ffd08a', left: '#8f5628', right: '#3a1d0d' };
 function makeOverlay(i, j, info) {
   var m = info.metro, deckY = HT * FH;
   var sh = Math.ceil((HT + 5) * FH + TH + 12), sw = Math.ceil(TW + 8);
-  var cvs = document.createElement('canvas'); cvs.width = Math.ceil(sw * SQ); cvs.height = Math.ceil(sh * SQ);
-  var g = cvs.getContext('2d'); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
+  var pw = Math.ceil(sw * SQ), ph = Math.ceil(sh * SQ), ent = atlasAlloc(pw, ph, ck(i, j), ovCache), g = scratchCtx(pw, ph); g.setTransform(SQ, 0, 0, SQ, 0, 0); g.q = SQ;
   var ox = TW / 2 + 4, oy = sh - TH - 3, Pt = mkP(ox, oy), lowY = deckY - FH * 0.55;
   function rail(a0, b0, a1, b1) { var p = Pt(a0, b0, deckY), q = Pt(a1, b1, deckY); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }
   g.strokeStyle = 'rgba(255,205,140,.6)'; g.lineWidth = 1;
@@ -225,21 +224,20 @@ function makeOverlay(i, j, info) {
       g.fillStyle = '#ffe2b0'; g.fillRect(sp[0] - 1.5, sp[1] - 1, 3, 2);
     }
   });
-  return { c: cvs, w: sw, h: sh, ox: ox, oy: oy };
+  uploadEntry(ent, pw, ph);
+  var o = { e: ent, w: sw, h: sh, ox: ox, oy: oy }; ovCache.set(ck(i, j), o); return o;
 }
 
-var CACHE_BYTES = (navigator.deviceMemory && navigator.deviceMemory <= 4) || /Mobi|Android/.test(navigator.userAgent) ? 160e6 : 380e6;
+var ovCache = new Map();
 function sprite(i, j) {
   var key = ck(i, j), s = cache.get(key);
+  if (s && (s.e.dead || (s.ov && s.ov.e.dead))) { cache.delete(key); s = null; }
   if (s && (s.q >= SQ - 0.01 || spriteBudget <= 0)) return s;   // an older, lower-resolution sprite stays until there is time to redo it
   if (spriteBudget <= 0) return null;
-  var t0 = performance.now(); if (s) cacheBytes -= s.by + (s.ov ? s.ov.c.width * s.ov.c.height * 4 : 0);
+  var t0 = performance.now();
   s = makeSprite(i, j); spriteBudget -= performance.now() - t0;
-  cache.set(key, s); cacheBytes += s.by + (s.ov ? s.ov.c.width * s.ov.c.height * 4 : 0);
-  if (cacheBytes > CACHE_BYTES) {                      // drop the oldest quarter
-    var drop = cache.size >> 2, n = 0;
-    for (var e of cache) { cacheBytes -= e[1].by + (e[1].ov ? e[1].ov.c.width * e[1].ov.c.height * 4 : 0); cache.delete(e[0]); if (++n >= drop) break; }
-  }
+  if (s.e.dead || (s.ov && s.ov.e.dead)) return null;      // the atlas page was recycled while this was being built
+  cache.set(key, s);
   return s;
 }
 
