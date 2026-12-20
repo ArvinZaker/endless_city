@@ -14,9 +14,10 @@ function frame(now) {
     if (sl > ml) { sx *= ml / sl; sy *= ml / sl; }
     camX += sx; camY += sy; pendX -= sx; pendY -= sy; if (Math.abs(pendX) + Math.abs(pendY) < 0.05) pendX = pendY = 0;
   }
+  if (CFG.wall && !grabbed && !drifting) drifting = true;                 // wallpaper mode never stops drifting
   if (!grabbed) {
     camX += vx * dt / S; camY += vy * dt / S; var damp = Math.pow(0.0025, dt / 1000); vx *= damp; vy *= damp;
-    if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dtD * 0.018; camY -= dtD * 0.009; }
+    if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dtD * 0.018 * CFG.drift; camY -= dtD * 0.009 * CFG.drift; }
   }
   if (zT && Math.abs(zT - S) > 0.0008) zoomAt(S + (zT - S) * (1 - Math.exp(-dt / 85)), zAx, zAy); else zT = 0;
   var vx0 = -W / 2 / S - camX, vx1 = W / 2 / S - camX, vy0 = -H / 2 / S - camY, vy1 = H / 2 / S - camY;
@@ -29,7 +30,8 @@ function frame(now) {
   /* sprite detail follows the zoom, held down so the cells in view always fit in the atlas */
   var need = dpr * S, zq = need < 0.6 ? 0.5 : need < 0.9 ? 0.75 : need < 1.25 ? 1 : need < 1.75 ? 1.5 : 2;
   var vis = (imax - imin + 1) * (jmax - jmin + 1) * 0.6 * 1.4, memq = Math.sqrt(0.55 * CAP_PX / (vis * avgArea));
-  SQ = zq; while (SQ > 0.5 && SQ > memq) SQ = SQ <= 0.75 ? 0.5 : SQ <= 1 ? 0.75 : SQ <= 1.5 ? 1 : 1.5;
+  var qcap = CFG.quality === 'low' ? 0.75 : CFG.quality === 'medium' ? 1 : 2;
+  SQ = Math.min(zq, qcap); while (SQ > 0.5 && SQ > memq) SQ = SQ <= 0.75 ? 0.5 : SQ <= 1 ? 0.75 : SQ <= 1.5 ? 1 : 1.5;
   spriteBudget = SHOT ? 1e9 : (frameNo < 90 || holes > 30 ? 16 : 9); holes = 0;
   var t = SHOT ? SHOTT : now / 1000;
   instN = 0;
@@ -47,9 +49,12 @@ function frame(now) {
       var info = sp.info, sy0 = py - sp.oy, top = sp.ov ? Math.min(sy0, py - sp.ov.oy) : sy0;
       if (top > vy1 || sy0 + sp.h < vy0) continue;      // nothing of this cell (sprite or metro overlay) reaches the screen
       emit(sp.e, px - sp.ox, sy0, sp.w, sp.h, 1);
-      if (info.road) { if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); }
-      else { if (info.g === 'water') emitShips(i, j, px, py, t); else emitPeds(i, j, info, px, py, t); }
-      if (sp.ov) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); if (info.hw) emitHwCars(i, j, info, px, py, t); }
+      if (info.g === 'water') emitShips(i, j, px, py, t);                       // ships first, so a bridge deck laid over them hides what is beneath it
+      if (sp.ov && info.bridge) emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1);
+      if (info.road) { if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); if (info.sig) emitSignals(i, j, info, px, py, t); }
+      else if (info.g !== 'water') emitPeds(i, j, info, px, py, t);
+      if (sp.ov && !info.bridge) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); }
+      if (info.hw) emitHwCars(i, j, info, px, py, t);
     }
   }
   if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);
@@ -57,7 +62,7 @@ function frame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);          // overlay: birds and the build cursor
   ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (W / 2 + camX * S), dpr * (H / 2 + camY * S));
   if (!birdsReady) { initBirds(vx0, vy0, vx1, vy1); birdsReady = true; }
-  drawBirds(t, dt, vx0, vy0, vx1, vy1);
+  if (CFG.birds) drawBirds(t, dt, vx0, vy0, vx1, vy1);
   if (mode && ghost) drawGhost();
   var ci0 = Math.round(((-camX) / (TW / 2) + (-camY) / (TH / 2)) / 2), cj0 = Math.round(((-camY) / (TH / 2) - (-camX) / (TW / 2)) / 2);
   posEl.textContent = ci0 + ' , ' + cj0;
@@ -146,3 +151,35 @@ camX = -W * 0.05; camY = -H * 0.1;
 if (mAt) { var ai = +mAt[1], aj = +mAt[2]; camX = -((ai - aj) * TW / 2); camY = -((ai + aj) * TH / 2); }
 loadEdits(); syncSize(); rebuildOverrides();
 requestAnimationFrame(frame);
+
+/* ----- settings, full screen and wallpaper mode ----- */
+(function () {
+  var box = document.getElementById('settings'), btn = document.getElementById('setb');
+  function sync() {
+    document.getElementById('s-quality').value = CFG.quality; document.getElementById('s-pixel').value = CFG.pixel;
+    document.getElementById('s-drift').value = CFG.drift; document.getElementById('s-dv').textContent = CFG.drift + 'x';
+    [].forEach.call(box.querySelectorAll('[data-cfg]'), function (c) { c.checked = !!CFG[c.dataset.cfg]; });
+  }
+  sync();
+  btn.addEventListener('click', function () { box.hidden = !box.hidden; btn.setAttribute('aria-pressed', !box.hidden); });
+  document.getElementById('s-quality').addEventListener('change', function (e) { CFG.quality = e.target.value; saveCfg(); });
+  document.getElementById('s-pixel').addEventListener('change', function (e) { CFG.pixel = e.target.value; dpr = Math.min(window.devicePixelRatio || 1, CFG.pixel === '1' ? 1 : 2); saveCfg(); flush(); resize(); });
+  document.getElementById('s-drift').addEventListener('input', function (e) { CFG.drift = +e.target.value; document.getElementById('s-dv').textContent = CFG.drift + 'x'; saveCfg(); if (CFG.drift > 0) drifting = true; });
+  [].forEach.call(box.querySelectorAll('[data-cfg]'), function (c) { c.addEventListener('change', function () { CFG[c.dataset.cfg] = c.checked; saveCfg(); }); });
+  function fs() { return document.fullscreenElement || document.webkitFullscreenElement; }
+  function goFull() { var el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { try { var r = f.call(el); if (r && r.catch) r.catch(function () {}); } catch (e) {} } }
+  function leaveFull() { var f = document.exitFullscreen || document.webkitExitFullscreen; if (f && fs()) { try { f.call(document); } catch (e) {} } }
+  document.getElementById('s-full').addEventListener('click', function () { fs() ? leaveFull() : goFull(); });
+  function wall(on) {
+    CFG.wall = on; document.body.classList.toggle('wall', on);
+    if (on) { box.hidden = true; btn.setAttribute('aria-pressed', 'false'); if (typeof mode !== 'undefined' && mode) toggleEdit(); drifting = true; if (!CFG.drift) CFG.drift = 1; goFull(); }
+    else leaveFull();
+  }
+  document.getElementById('s-wall').addEventListener('click', function () { wall(true); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && CFG.wall) wall(false); });
+  function onFs() { if (!fs() && CFG.wall) wall(false); }
+  document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+  if (/[?&]wallpaper\b/.test(QS)) {                                   // a link that opens straight into wallpaper mode; the browser wants one click before it allows full screen
+    wall(true); var once = function () { goFull(); removeEventListener('pointerdown', once); removeEventListener('keydown', once); }; addEventListener('pointerdown', once); addEventListener('keydown', once);
+  }
+})();

@@ -17,7 +17,7 @@
 
 <div class="bar ui">
   <span class="brand">Endless City</span>
-  <span class="btns"><span id="pos" aria-hidden="true"></span><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (-)">&minus;</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="edit" type="button" aria-pressed="false">Build</button><button id="new" type="button">New city</button></span>
+  <span class="btns"><span id="pos" aria-hidden="true"></span><button id="zout" type="button" aria-label="Zoom out" title="Zoom out (-)">&minus;</button><button id="zin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="edit" type="button" aria-pressed="false">Build</button><button id="setb" type="button" aria-pressed="false" aria-controls="settings">Settings</button><button id="new" type="button">New city</button></span>
 </div>
 
 <div id="panel" class="ui" role="group" aria-label="City editor">
@@ -71,6 +71,25 @@
   <div class="row"><button id="undo" type="button">Undo</button><button id="export" type="button">Export</button><button id="import" type="button">Import</button><button id="reset" type="button">Reset</button></div>
   <input id="file" type="file" accept="application/json" hidden>
   <small id="msg">Click a cell to place. Drag to move around. Your changes are saved in this browser for this seed.</small>
+</div>
+
+<div id="settings" class="ui" role="group" aria-label="Settings" hidden>
+  <h2>Settings</h2>
+  <div class="row"><label for="s-quality">Detail</label>
+    <select id="s-quality"><option value="auto">Auto (best the memory allows)</option><option value="medium">Medium</option><option value="low">Low (fastest)</option></select></div>
+  <div class="row"><label for="s-pixel">Sharpness</label>
+    <select id="s-pixel"><option value="auto">Native screen pixels</option><option value="1">Standard (faster on high-DPI)</option></select></div>
+  <div class="row"><label for="s-drift">Auto-scroll speed <span id="s-dv">1x</span></label><input id="s-drift" type="range" min="0" max="3" step="0.25" value="1"></div>
+  <div class="checks">
+    <label><input type="checkbox" data-cfg="traffic"> Traffic</label>
+    <label><input type="checkbox" data-cfg="lights"> Traffic lights</label>
+    <label><input type="checkbox" data-cfg="peds"> Pedestrians</label>
+    <label><input type="checkbox" data-cfg="ships"> Ships</label>
+    <label><input type="checkbox" data-cfg="trains"> Trains</label>
+    <label><input type="checkbox" data-cfg="birds"> Birds</label>
+  </div>
+  <div class="row"><button id="s-full" type="button">Full screen</button><button id="s-wall" type="button">Wallpaper mode</button></div>
+  <small>Wallpaper mode goes full screen, hides every control and keeps the city drifting. Press Esc to leave it.</small>
 </div>
 
 <div class="hint ui" id="hint"><span>Drag to explore</span><span>Scroll or +/− to zoom</span></div>

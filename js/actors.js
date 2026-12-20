@@ -17,17 +17,18 @@ function vehOf(lane, n, d) {
   ci = Math.floor(c * 3); return { t: 'semi', len: 1.05, col: TRUCKC[ci], cab: CABC[cb], k: 'semi' + ci + '_' + cb };
 }
 function emitCars(i, j, info, px, py, t) {
-  if (reduce || !(info.major || (info.minor && !info.alley))) return;
+  if (reduce || !CFG.traffic || info.ramp || !(info.major || (info.minor && !info.alley))) return;
   var kinds = info.road === 'x' ? ['j', 'i'] : [info.road], occ = info.major ? 0.62 : 0.2;
   for (var kk = 0; kk < kinds.length; kk++) {
     var kind = kinds[kk], lf = info.bridge ? function (pos) { return bridgeLift(info, kind, pos); } : null;
     streamCars(i, j, kind, px, py, t, occ, info.major ? 0 : 1, 0, 1, lf);
   }
 }
-function emitHwCars(i, j, info, px, py, t) {                       // traffic on the elevated expressway
-  if (reduce || !info.hw) return;
+function emitHwCars(i, j, info, px, py, t) {                       // traffic on the expressway: on a viaduct, or down in a trench
+  if (reduce || !CFG.traffic || !info.hw) return;
   ['J', 'I'].forEach(function (ax) {
     var H = info.hw[ax]; if (!H) return;
+    if (H.run.mode === 'sunk' && info.road === 'x') return;                // it runs under the cross street here
     streamCars(i, j, ax === 'J' ? 'j' : 'i', px, py, t, 0.7, 0, 50000 + (ax === 'J' ? 0 : 25000), 1.8, function (pos) { return hwHeight(H.run, pos - H.run.s0 * P); });
   });
 }
@@ -82,7 +83,7 @@ function emitPed(px, py, a, b, ci, si, lift) {                    // a, b in cel
   emitActor(A, px + (a - b) * TW / 2, py + (a + b) * TH / 2 - (lift || 0), 1);
 }
 function emitPeds(i, j, info, px, py, t) {
-  if (reduce || S < 0.8) return;
+  if (reduce || !CFG.peds || S < 0.8) return;
   var n;
   var walks = info.walks || (info.walk ? [info.walk] : null);
   if (walks) {                                                      // pavement streams along the avenue or street
@@ -107,7 +108,7 @@ function emitPeds(i, j, info, px, py, t) {
    A car is one sprite emitted in the cell that holds its front end, on the cell column that carries the seam between the two lanes. */
 var TRAIN = { top: '#f2c27a', hi: '#fff0c8', left: '#e8a04c', right: '#9a5a26' }, TCAR = 0.86, TLEN = 3 * TCAR + 0.1;
 function emitTrains(i, j, info, px, py, t) {
-  if (reduce || !info.metro) return;
+  if (reduce || !CFG.trains || !info.metro) return;
   var m = info.metro, ax;
   for (ax = 0; ax < 2; ax++) {
     var L = ax === 0 ? m.J : m.I; if (!L || L.c !== 0) continue;           // each line is emitted once, from its second lane
@@ -147,23 +148,26 @@ function shipOf(ax, l, k, t) {
   var lo = k * CH + len / 2 + 0.6, hi = (k + 1) * CH - len / 2 - 0.6;
   return { x: lo + (hi - lo) * e, dir: fr < 0.5 ? 1 : -1, type: type, len: len, col: Math.floor(hash(l, k, 89 + ax) * SHIPCOL.length), seed: h, lane: l, ax: ax };
 }
-function shipBridgeSpan(sh) {                                    // does a bridge deck cross the water this ship covers? Then it is emitted at its back end so the deck is painted over it
-  for (var a = Math.floor(sh.x - sh.len / 2); a <= Math.floor(sh.x + sh.len / 2); a++) { var inf = sh.ax === 0 ? cellInfo(a, sh.lane) : cellInfo(sh.lane, a); if (inf.bridge) return true; }
-  return false;
-}
 function emitShips(i, j, px, py, t) {
-  if (reduce) return;
+  if (reduce || !CFG.ships) return;
   for (var ax = 0; ax < 2; ax++) {
     var lane = ax === 0 ? j : i, along = ax === 0 ? i : j;
     if (mod(lane, LANE) !== 3) continue;
     var k = Math.floor(along / CH);
     if (!laneClear(ax, lane, k)) continue;
-    var sh = shipOf(ax, lane, k, t), at = Math.floor((shipBridgeSpan(sh) ? sh.x - sh.len / 2 : sh.x + sh.len / 2));
-    if (at !== along) continue;
+    var sh = shipOf(ax, lane, k, t);
+    if (along < Math.floor(sh.x - sh.len / 2) || along > Math.floor(sh.x + sh.len / 2)) continue;
     var q = Math.floor(sh.seed * 8), key = 'sh' + sh.type + '|' + sh.col + '|' + ax + '|' + sh.dir + '|' + q;
-    var A = actorSprite(key, 200, 130, 100, 100, function (g) { drawShip({ x: 0.5, dir: sh.dir, type: sh.type, len: sh.len, col: sh.col, seed: (q + 0.5) / 8 }, ax, g, 100, 84); });
+    var A = actorSprite(key, 200, 156, 100, 100, function (g) { drawShip({ x: 0.5, dir: sh.dir, type: sh.type, len: sh.len, col: sh.col, seed: (q + 0.5) / 8 }, ax, g, 100, 84); });
     var a = ax === 0 ? sh.x : lane + 0.5, b = ax === 0 ? lane + 0.5 : sh.x, bob = Math.sin(t * 1.6 + sh.seed * 20) * 0.7;
-    emitActor(A, (a - b) * TW / 2, (a + b) * TH / 2 + bob, 1);
+    var cx = (a - b) * TW / 2, cy = (a + b) * TH / 2 + bob, sl = cx - A.ax;
+    /* the ship is cut into one slice per cell it covers and each slice is painted in that cell's turn, so a bridge deck hides exactly the part of the hull beneath it */
+    var lo = ax === 0 ? (along - (lane + 0.5)) * TW / 2 : ((lane + 0.5) - (along + 1)) * TW / 2, hi = lo + TW / 2, c0 = Math.floor(sh.x - sh.len / 2), c1 = Math.floor(sh.x + sh.len / 2);
+    if (along === c0) { if (ax === 0) lo = -1e9; else hi = 1e9; }                        // the end slices also take the hull's sideways overhang
+    if (along === c1) { if (ax === 0) hi = 1e9; else lo = -1e9; }
+    var xl = Math.max(sl, lo), xr = Math.min(sl + A.w, hi); if (xr <= xl) continue;
+    var e = A.e, du = (e.u1 - e.u0) / A.w, pe = { L: e.L, u0: e.u0 + (xl - sl) * du, u1: e.u0 + (xr - sl) * du, v0: e.v0, v1: e.v1 };
+    emit(pe, xl, cy - A.ay, xr - xl, A.h, 1);
   }
 }
 function drawShip(sh, ax, g, ox, oy) {                          // the ship's middle sits at (0.5, 0.5) of the cell whose top corner is (ox, oy)
@@ -218,5 +222,26 @@ function drawBirds(t, dt, x0, y0, x1, y1) {
       ctx.quadraticCurveTo(bx + ux * 0.45, by + uy * 0.45 - fl * 0.2 - 2.2, bx + ux - hx * 2.5, by + uy - hy * 2.5 - fl); ctx.stroke();
       ctx.fillStyle = ctx.strokeStyle; ctx.fillRect(bx - 1, by - 1, 2, 2);
     }
+  }
+}
+
+/* traffic lights on the corners of every crossing of two avenues; boulevards get a taller double head. They cycle: one road runs while the other waits. */
+function emitSignals(i, j, info, px, py, t) {
+  if (reduce || !CFG.lights || !info.sig || S < 0.7) return;
+  var u = (t + info.sig.ph) % 24, sJ = u < 10 ? 0 : u < 12 ? 1 : 2, sI = u < 12 ? 2 : u < 22 ? 0 : 1, big = info.sig.n === 2;
+  var spots = [[0.06, 0.06, sJ], [0.94, 0.94, sJ], [0.94, 0.06, sI], [0.06, 0.94, sI]];
+  for (var k = 0; k < 4; k++) {
+    var sp = spots[k], st = sp[2];
+    var A = actorSprite('sig|' + st + '|' + (big ? 1 : 0), 20, 56, 10, 48, function (g) {
+      var hh = big ? FH * 3.2 : FH * 2.4;
+      box(g, 10, 48, -0.03, 0.03, -0.03, 0.03, 0, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });
+      if (big) box(g, 10, 48, -0.2, 0.03, -0.02, 0.02, hh - 2, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });
+      var cols = ['#4dff9a', '#ffc040', '#ff4a3a'], c = cols[st], hx = 10, hy = 48 - hh - 1;
+      g.fillStyle = '#1a120c'; g.fillRect(hx - 2.5, hy - 3, 5, 8);
+      var gr = g.createRadialGradient(hx, hy + (st === 0 ? 3 : st === 1 ? 1 : -1), 0, hx, hy + (st === 0 ? 3 : st === 1 ? 1 : -1), 8); gr.addColorStop(0, c); gr.addColorStop(0.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.55; g.fillStyle = gr; g.fillRect(hx - 9, hy - 8, 18, 18); g.globalAlpha = 1;
+      g.fillStyle = c; g.fillRect(hx - 1.2, hy + (st === 2 ? -2.5 : st === 1 ? 0 : 2.5), 2.4, 2.4);
+    });
+    emitActor(A, px + (sp[0] - sp[1]) * TW / 2, py + (sp[0] + sp[1]) * TH / 2, 1);
   }
 }

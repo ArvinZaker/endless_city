@@ -1,7 +1,11 @@
 'use strict';
 /* Shared state, randomness, palettes and the camera. Loaded first; every other file reads these globals. */
 var cv = document.getElementById('c'), ov = document.getElementById('o'), ctx = ov.getContext('2d');
-var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0, SQ = dpr > 1 ? 2 : 1.5;   // SQ: sprite resolution
+/* ----- settings, kept in this browser ----- */
+var CFG = { quality: 'auto', pixel: 'auto', traffic: true, peds: true, ships: true, trains: true, birds: true, lights: true, drift: 1, wall: false };
+try { var _c = JSON.parse(localStorage.getItem('endlessCity.cfg') || '{}'); for (var _k in _c) if (_k in CFG && _k !== 'wall') CFG[_k] = _c[_k]; } catch (e) {}
+function saveCfg() { try { localStorage.setItem('endlessCity.cfg', JSON.stringify(CFG)); } catch (e) {} }
+var dpr = Math.min(window.devicePixelRatio || 1, CFG.pixel === '1' ? 1 : 2), W = 0, H = 0, SQ = dpr > 1 ? 2 : 1.5;   // SQ: sprite resolution
 var QS = location.search;
 var SHOT = /[?&]shot\b/.test(QS);
 var mSeed = QS.match(/[?&]seed=(\d+)/), SEED = mSeed ? parseInt(mSeed[1], 10) % 100000 : 0;

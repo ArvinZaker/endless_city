@@ -16,6 +16,21 @@ button[aria-pressed="true"], button.on { color: #1a0d05; background: var(--cu); 
 .hint.quiet { opacity: 0; }
 #panel { position: fixed; right: .8rem; top: 3.6rem; width: 15.5rem; max-height: calc(100% - 5rem); overflow: auto; padding: .8rem; background: rgba(16,9,5,.93); border: 1px solid var(--cu-dim); display: none; }
 #panel.open { display: block; }
+#settings { position: fixed; right: .8rem; top: 3.6rem; width: 16rem; max-height: calc(100% - 5rem); overflow: auto; padding: .8rem; background: rgba(16,9,5,.93); border: 1px solid var(--cu-dim); text-transform: none; letter-spacing: .04em; }
+#settings[hidden] { display: none; }
+#settings h2 { margin: 0 0 .5rem; font-size: 12px; color: #f0a868; font-weight: normal; text-transform: uppercase; letter-spacing: .12em; }
+#settings .row { display: flex; gap: .4rem; margin-bottom: .6rem; flex-wrap: wrap; align-items: center; }
+#settings label { color: #b0733f; font-size: 11px; }
+#settings .row > label { display: block; width: 100%; }
+#settings select { width: 100%; }
+#settings input[type=range] { width: 100%; accent-color: var(--cu); }
+#settings .checks { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .6rem; margin-bottom: .7rem; }
+#settings .checks label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
+#settings input[type=checkbox] { accent-color: var(--cu); }
+#settings small { display: block; color: #b0733f; line-height: 1.35; }
+#settings .row button { flex: 1 1 40%; }
+body.wall .ui { display: none !important; }
+body.wall canvas { cursor: none; }
 #panel h2 { margin: 0 0 .5rem; font-size: 12px; color: #f0a868; font-weight: normal; }
 #panel .row { display: flex; gap: .4rem; margin-bottom: .55rem; flex-wrap: wrap; align-items: center; }
 #panel label { display: block; width: 100%; color: #b0733f; font-size: 10px; margin-bottom: .15rem; }
