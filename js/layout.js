@@ -56,12 +56,55 @@ var THEMES = {
   twin: { fixed: [[3, 1], [5, 1]], build: function (w, h, H) {
     var bf = Math.max(4, Math.round(H * 0.55));
     return mk(w, 1, function (x) { if (x === 0 || x === w - 1) return { h: H, caps: [{ ins: 0.14, fl: 3 }, { ins: 0.32, fl: 5, lamp: true }] }; return { h: 0, fl: [{ f0: bf, f1: bf + 3 }] }; }); } },
+  empire: { fixed: [[3, 3]], build: function (w, h, H, rng) {            /* stepped setbacks under a mast, like the Empire State */
+    var b = Math.max(3, Math.round(H * (0.18 + 0.1 * rng()))), m = Math.max(b + 3, Math.round(H * 0.36)), t = Math.max(m + 3, Math.round(H * 0.6)), a = Math.max(2, Math.round(H * 0.07));
+    return mk(3, 3, function (x, y) {
+      if (x === 1 && y === 1) return { h: t, pier: true, caps: [{ ins: 0.1, fl: a + 1 }, { ins: 0.2, fl: a }, { ins: 0.3, fl: a }, { ins: 0.4, fl: a + 1 }, { ins: 0.47, fl: Math.round(H * 0.12) + 3, lamp: true }] };
+      if (x === 1 || y === 1) return { h: m, pier: true, caps: [{ ins: 0.16, fl: 3 }] };
+      return { h: b };
+    }); } },
+  chrysler: { fixed: [[1, 1]], build: function (w, h, H) {               /* stepped deco crown with a needle */
+    return mk(1, 1, function () { return { h: Math.round(H * 0.74), pier: true, caps: [{ ins: 0.1, fl: 3 }, { ins: 0.16, fl: 2 }, { ins: 0.22, fl: 2 }, { ins: 0.28, fl: 2 }, { ins: 0.34, fl: 2 }, { ins: 0.4, fl: 2 }, { ins: 0.46, fl: Math.round(H * 0.15) + 4, lamp: true }] }; }); } },
+  willis: { fixed: [[3, 3]], build: function (w, h, H, rng) {            /* bundled tubes of different heights, like the Willis Tower */
+    var hm = [[0.5, 0.75, 1], [0.75, 1, 0.75], [0.5, 0.5, 0.75]], fl = rng() < 0.5;
+    return mk(3, 3, function (x, y) { var f = fl ? hm[y][x] : hm[x][y]; return { h: Math.max(3, Math.round(H * 0.85 * f)), caps: f === 1 ? [{ ins: 0.42, fl: 6, lamp: true }] : null }; }); } },
+  taper: { fixed: [[1, 1]], build: function (w, h, H) {                  /* a shaft that narrows in many small steps, like the Hancock */
+    var base = Math.round(H * 0.42), st = Math.max(2, Math.round(H * 0.5 / 7)), caps = [];
+    for (var k = 0; k < 7; k++) caps.push({ ins: 0.07 + 0.05 * k, fl: st });
+    caps.push({ ins: 0.46, fl: 5, lamp: true });
+    return mk(1, 1, function () { return { h: base, caps: caps, pier: true }; }); } },
+  slabs: { fixed: [[3, 1], [3, 2]], build: function (w, h, H) {          /* a tall slab between lower wings, like Rockefeller Center */
+    return mk(3, h, function (x) {
+      if (x === 1) return { h: Math.round(H * 0.7), pier: true, caps: [{ ins: 0.12, fl: 4 }, { ins: 0.26, fl: 3, lamp: true }] };
+      return { h: Math.max(3, Math.round(H * 0.38)), caps: [{ ins: 0.2, fl: 2 }] };
+    }); } },
+  cross: { fixed: [[3, 3]], build: function (w, h, H) {
+    return mk(3, 3, function (x, y) {
+      if (x === 1 && y === 1) return { h: H, pier: true, caps: [{ ins: 0.14, fl: 3 }, { ins: 0.3, fl: 4, lamp: true }] };
+      if (x === 1 || y === 1) return { h: Math.max(3, Math.round(H * 0.58)) };
+      return null;
+    }); } },
+  steps: { fixed: [[3, 1], [4, 1], [3, 2]], build: function (w, h, H) {   /* a terraced ramp falling away from a tall end */
+    return mk(w, h, function (x) { var f = 1 - x / w; return { h: Math.max(3, Math.round(H * 0.8 * f)), caps: x === 0 ? [{ ins: 0.2, fl: 4, lamp: true }] : null, pier: x === 0 }; }); } },
+  civic: { fixed: [[3, 2]], build: function () {                         /* neoclassical hall, columns and a stepped dome */
+    return mk(3, 2, function (x) { return x === 1 ? { h: 5, pier: true, caps: [{ ins: 0.12, fl: 2 }, { ins: 0.26, fl: 2 }, { ins: 0.4, fl: 3, lamp: true }] } : { h: 3, pier: true }; }); } },
+  cathedral: { fixed: [[3, 2]], build: function () {                     /* gothic: twin west towers with spires, a long nave */
+    return mk(3, 2, function (x, y) {
+      if (y === 0 && x !== 1) return { h: 7, pier: true, pin: true, caps: [{ ins: 0.2, fl: 2 }, { ins: 0.34, fl: 3 }, { ins: 0.45, fl: 7, lamp: true }] };
+      return { h: y === 0 ? 4 : 3, pier: true };
+    }); } },
   crown: { fixed: [[1, 1]], build: function (w, h, H, rng) {
     var a = R(rng, 2, 4), b = R(rng, 2, 4), c = R(rng, 3, 6);
     return mk(1, 1, function () { return { h: H, caps: [{ ins: 0.12, fl: a }, { ins: 0.24, fl: b }, { ins: 0.38, fl: c, lamp: true }] }; }); } }
 };
-var THEME_ORDER = { tall: ['deco', 'hshape', 'spiral', 'twin', 'crown', 'slab', 'podium', 'courtyard'], mid: ['slab', 'podium', 'courtyard', 'crown', 'deco', 'hshape', 'spiral', 'twin', 'row'], low: ['row', 'slab', 'courtyard', 'podium', 'crown'] };
-var THEME_W = { tall: [22, 16, 18, 10, 16, 10, 4, 4], mid: [22, 18, 14, 10, 6, 6, 6, 4, 14], low: [34, 28, 16, 12, 4] };
+var THEME_ORDER = {
+  tall: ['empire', 'chrysler', 'willis', 'hshape', 'deco', 'taper', 'slabs', 'twin', 'spiral', 'cross', 'slab', 'podium', 'courtyard', 'crown'],
+  mid: ['slab', 'podium', 'courtyard', 'hshape', 'steps', 'slabs', 'crown', 'chrysler', 'deco', 'cross', 'taper', 'spiral', 'row', 'civic', 'cathedral', 'empire', 'twin'],
+  low: ['row', 'slab', 'courtyard', 'podium', 'civic', 'cathedral', 'crown', 'steps'] };
+var THEME_W = {
+  tall: [14, 12, 10, 14, 12, 8, 8, 6, 6, 6, 6, 3, 3, 4],
+  mid: [16, 14, 10, 11, 8, 8, 5, 5, 6, 6, 4, 4, 10, 4, 3, 3, 3],
+  low: [30, 26, 14, 12, 5, 3, 3, 4] };
 
 function heightFor(rng, d) { return clamp(Math.round(5 + Math.pow(d, 1.5) * 40 * (0.3 + rng() * 0.8)), 4, MAXF); }
 function pickPal(rng) { return rng() < 0.05 ? 4 : Math.floor(rng() * 4); }
@@ -79,8 +122,9 @@ function stampPlan(grid, bx, by, plan, pal, litp, rng) {
     var c = plan.c[x][y], tgt = (by + y) * 8 + (bx + x), o;
     if (!c) o = { g: rng() < 0.5 ? 'grass' : 'pave', deco: rng() < 0.55 ? 'tree' : null };
     else {
-      o = { g: 'pave', h: c.h, ins: 0.03, pal: pal, caps: c.caps || null, fl: c.fl || null, litp: litp, win: 'win' };
-      if (c.h >= 3 && !c.caps && rng() < 0.5) o.roof = rng() < 0.6 ? 1 : 2;
+      o = { g: 'pave', h: c.h, ins: 0.03, pal: pal, caps: c.caps || null, fl: c.fl || null, litp: litp, win: 'win', pier: !!c.pier || (c.h >= 14 && rng() < 0.25), corn: c.h >= 6 && rng() < 0.45 };
+      if (c.h >= 3 && !c.caps && rng() < 0.55) { var q = rng(); o.roof = q < 0.3 ? 1 : q < 0.5 ? 2 : (q < 0.78 && c.h <= 16) ? 4 : (c.h >= 8 ? 3 : 1); }
+      else if (c.pin) o.roof = 3;
     }
     grid[tgt] = o;
   }
@@ -132,14 +176,15 @@ function fillBuildings(grid, par, rng, d, res) {
     stampPlan(grid, par.x + pos[0], par.y + pos[1], plan, pickPal(rng), litp, rng);
   }
   /* pack the rest of the parcel edge with low-rise so the street frontage is never empty */
-  var fillP = 0.62 + 0.36 * d;
+  var fillP = 0.62 + 0.36 * d, cb = par.w * par.h >= 12 ? 1 : 0;
   for (x = 0; x < par.w; x++) for (y = 0; y < par.h; y++) {
     var ix = (par.y + y) * 8 + (par.x + x); if (grid[ix] || occ[x][y]) continue;
     var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), u = rng();
-    if (edge && u < fillP) grid[ix] = { g: 'pave', h: R(rng, 2, 4 + Math.round(d * 5)), ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : 0 };
+    if (edge && u < fillP) grid[ix] = { g: 'pave', h: R(rng, 2, 4 + Math.round(d * 5)), ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : (rng() < 0.3 ? 4 : 0) };
     else if (edge && u < fillP + 0.05) grid[ix] = { g: 'grass', deco: 'tree', tv: Math.floor(rng() * 3) };
     else if (edge) grid[ix] = furnish(rng, 0.4);
-    else grid[ix] = rng() < 0.7 ? { g: 'grass', deco: rng() < 0.7 ? 'tree' : null, tv: Math.floor(rng() * 3) } : rng() < 0.12 ? court(rng) : furnish(rng, 0.3);
+    else if (cb > 0 && rng() < 0.06 && putCourt(grid, par, x, y, rng)) cb--;
+    else grid[ix] = rng() < 0.75 ? { g: 'grass', deco: rng() < 0.7 ? 'tree' : null, tv: Math.floor(rng() * 3) } : furnish(rng, 0.3);
   }
 }
 
@@ -154,13 +199,14 @@ function fillStadium(grid, par) {
   }
 }
 function fillPark(grid, par, rng, pond) {
-  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2;
+  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2, cl = par.w * par.h >= 24 ? 2 : par.w * par.h >= 6 ? 1 : 0;
   for (var x = 0; x < par.w; x++) for (var y = 0; y < par.h; y++) {
+    if (grid[(par.y + y) * 8 + (par.x + x)]) continue;
     var o = { g: 'grass' };
     var path = par.w > 2 && par.h > 2 && (x === Math.round(cx) || y === Math.round(cy)) && rng() < 0.9;
     if (pond && Math.abs(x - cx) + Math.abs(y - cy) < 1.6) o = { g: 'water' };
     else if (path) o = rng() < 0.12 ? { g: 'pave', park: true, deco: 'bench', rot: x === Math.round(cx) } : { g: 'pave', park: true };
-    else if (par.w * par.h >= 4 && rng() < 0.16) o = court(rng);
+    else if (cl > 0 && rng() < 0.07 && putCourt(grid, par, x, y, rng)) { cl--; continue; }
     else if (rng() < 0.6) { o.deco = 'tree'; o.tv = Math.floor(rng() * 3); }
     grid[(par.y + y) * 8 + (par.x + x)] = o;
   }
@@ -173,16 +219,25 @@ function furnish(rng, tree) {
   if (r < 0.52 + tree) return { g: 'plaza', deco: 'tree', tv: Math.floor(rng() * 3) };
   return { g: 'plaza' };
 }
-function court(rng) { return { g: 'pave', court: rng() < 0.55 ? 'tennis' : 'basket', rot: rng() < 0.5 }; }
+/* a court is two cells long (about 30 m on a 15 m cell), so it is always placed as a pair on free ground inside the parcel */
+function putCourt(grid, par, x, y, rng) {
+  var rot = rng() < 0.5, kind = rng() < 0.55 ? 'tennis' : 'basket', x2 = rot ? x : x + 1, y2 = rot ? y + 1 : y;
+  if (x2 >= par.w || y2 >= par.h) { rot = !rot; x2 = rot ? x : x + 1; y2 = rot ? y + 1 : y; if (x2 >= par.w || y2 >= par.h) return false; }
+  var a = (par.y + y) * 8 + par.x + x, b = (par.y + y2) * 8 + par.x + x2;
+  if (grid[a] || grid[b]) return false;
+  grid[a] = { g: 'pave', court: kind, half: 0, rot: rot }; grid[b] = { g: 'pave', court: kind, half: 1, rot: rot };
+  return true;
+}
 /* plaza: paved paths around and across, planted beds with trees in between, a fountain or monument in the middle,
    cafe tables and benches along the paths, and now and then a court */
 function fillPlaza(grid, par, rng) {
-  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2, mon = rng() < 0.5, big = par.w >= 3 && par.h >= 3, rx = Math.round(cx), ry = Math.round(cy), sports = par.w * par.h >= 12;
+  var cx = (par.w - 1) / 2, cy = (par.h - 1) / 2, mon = rng() < 0.5, big = par.w >= 3 && par.h >= 3, rx = Math.round(cx), ry = Math.round(cy), sports = par.w * par.h >= 12 ? 1 : 0;
   for (var x = 0; x < par.w; x++) for (var y = 0; y < par.h; y++) {
+    if (grid[(par.y + y) * 8 + (par.x + x)]) continue;
     var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), path = !big || edge || x === rx || y === ry, o;
     if (big && Math.abs(x - cx) < 0.6 && Math.abs(y - cy) < 0.6) o = mon ? { g: 'plaza', h: 7, ins: 0.4, pal: 1, caps: [{ ins: 0.44, fl: 4, lamp: true }], win: 'none' } : { g: 'water', fountain: true };
     else if (path) o = furnish(rng, 0.3);
-    else if (sports && rng() < 0.22) o = court(rng);
+    else if (sports && rng() < 0.08 && putCourt(grid, par, x, y, rng)) { sports--; continue; }
     else o = { g: 'grass', deco: rng() < 0.75 ? 'tree' : null, tv: Math.floor(rng() * 3) };
     grid[(par.y + y) * 8 + (par.x + x)] = o;
   }
@@ -282,6 +337,35 @@ function roadKind(i, j) {                                    // 'road' | 'park' 
   for (var k = 0; k < s.length; k++) { if (s[k].t !== 'water') allW = false; if (s[k].t !== 'park' || s[k].id !== s[0].id) allP = false; }
   return allW ? 'water' : allP ? 'park' : 'road';
 }
+/* ----- bridges. An avenue that runs into a lake and comes out the other side (at most four blocks across) becomes a bridge.
+   The kind follows the span: beam or truss when short, through arch, cable-stayed or suspension when long. Every avenue cell
+   over water carries the run it belongs to, so the deck is continuous. ----- */
+var BR_HD = 3.4 * FH, brCache = new Map();
+function wetSeg(ax, a, seg) { return ax === 'J' ? roadKind(a * P, seg * P + 5) === 'water' : roadKind(seg * P + 5, a * P) === 'water'; }
+function bridgeRun(ax, a, seg) {
+  var key = ax + a + ',' + seg, v = brCache.get(key); if (v !== undefined) return v;
+  var s0 = seg, s1 = seg, q;
+  while (s0 > seg - 6 && wetSeg(ax, a, s0 - 1)) s0--;
+  while (s1 < seg + 6 && wetSeg(ax, a, s1 + 1)) s1++;
+  v = null;
+  if (s1 - s0 < 4 && hash(a, s0, ax === 'J' ? 91 : 92) < 0.9) {
+    var L = s1 - s0 + 1, h = hash(a, s0, 93), type;
+    if (L === 1) type = h < 0.4 ? 'beam' : h < 0.75 ? 'truss' : 'arch';
+    else if (L === 2) type = h < 0.2 ? 'beam' : h < 0.5 ? 'truss' : h < 0.8 ? 'arch' : 'stay';
+    else if (L === 3) type = h < 0.15 ? 'truss' : h < 0.4 ? 'arch' : h < 0.7 ? 'stay' : 'susp';
+    else type = h < 0.4 ? 'stay' : 'susp';
+    v = { type: type, start: s0 * P + 2, N: L * P - 2, ax: ax, a: a };
+  }
+  if (brCache.size > 4000) brCache.clear();
+  for (q = s0; q <= s1; q++) brCache.set(ax + a + ',' + q, v);
+  return v;
+}
+function bridgeAt(i, j) {
+  var li = mod(i, P), lj = mod(j, P), bi = Math.floor(i / P), bj = Math.floor(j / P), bJ = li < 2 ? bridgeRun('J', bi, bj) : null, bI = lj < 2 ? bridgeRun('I', bj, bi) : null;
+  if (!bJ && !bI) return null;
+  var road = bJ && bI ? 'x' : bJ ? 'j' : 'i';
+  return { g: 'water', road: road, major: true, side: road === 'x' ? 0 : (road === 'j' ? li : lj), bridge: { J: bJ, I: bI } };
+}
 function dry(i, j) { var s = streetBlocks(i, j); for (var k = 0; k < s.length; k++) if (s[k].t === 'water') return false; return true; }
 
 function computeInfo(i, j) {
@@ -290,7 +374,7 @@ function computeInfo(i, j) {
   var li = mod(i, P), lj = mod(j, P), bi = Math.floor(i / P), bj = Math.floor(j / P);
   if (li < 2 || lj < 2) {
     var rk = roadKind(i, j);
-    if (rk === 'water') return { g: 'water' };
+    if (rk === 'water') return bridgeAt(i, j) || { g: 'water' };
     if (rk === 'park') return parkCell(i, j);
     var o = { g: 'road', road: (li < 2 && lj < 2) ? 'x' : (li < 2 ? 'j' : 'i'), major: true, side: li < 2 && lj < 2 ? 0 : (li < 2 ? li : lj) };
     var m = metroInfo(i, j); if (m) o.metro = m;

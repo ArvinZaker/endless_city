@@ -1,12 +1,13 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
-var zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
+var dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
 var BG = '#150d09', mT = QS.match(/[?&]t=(\d+)/), SHOTT = mT ? +mT[1] : 40, mZ = QS.match(/[?&]z=([\d.]+)/);
 
 function frame(now) {
   var dt = Math.min(50, now - last); last = now;
+  dtS += (dt - dtS) * 0.1; var dtD = Math.min(dt, dtS * 1.5 + 1);   // drift moves by a smoothed step, so one slow frame never shows as a jump
   var VMAX = 1.1, sp0 = Math.hypot(vx, vy); if (sp0 > VMAX) { vx *= VMAX / sp0; vy *= VMAX / sp0; }   // top speed, px per ms on screen
   if (pendX || pendY) {                                // dragging: the camera follows the pointer with a speed limit and easing
     var k0 = 1 - Math.exp(-dt / 55), sx = pendX * k0, sy = pendY * k0, ml = 1.5 * dt / S, sl = Math.hypot(sx, sy);
@@ -15,7 +16,7 @@ function frame(now) {
   }
   if (!grabbed) {
     camX += vx * dt / S; camY += vy * dt / S; var damp = Math.pow(0.0025, dt / 1000); vx *= damp; vy *= damp;
-    if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dt * 0.018; camY -= dt * 0.009; }
+    if (drifting && Math.abs(vx) + Math.abs(vy) < 0.002) { camX -= dtD * 0.018; camY -= dtD * 0.009; }
   }
   if (zT && Math.abs(zT - S) > 0.0008) zoomAt(S + (zT - S) * (1 - Math.exp(-dt / 85)), zAx, zAy); else zT = 0;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -42,10 +43,12 @@ function frame(now) {
         ctx.beginPath(); ctx.moveTo(px, py - 0.5); ctx.lineTo(px + TW / 2 + 0.5, py + TH / 2); ctx.lineTo(px, py + TH + 0.5); ctx.lineTo(px - TW / 2 - 0.5, py + TH / 2); ctx.fill();
         continue;
       }
-      ctx.drawImage(sp.c, px - sp.ox, py - sp.oy, sp.w, sp.h);
       info = sp.info;
-      if (info.road) { if (S > 0.55) drawCars(i, j, info, px, py, t); }
-      else if (info.g === 'water') drawShips(i, j, px, py, t);
+      var sy0 = py - sp.oy, top = sp.ov ? Math.min(sy0, py - sp.ov.oy) : sy0;
+      if (top > vy1 || sy0 + sp.h < vy0) continue;      // nothing of this cell (sprite or metro overlay) reaches the screen
+      ctx.drawImage(sp.c, px - sp.ox, sy0, sp.w, sp.h);
+      if (info.road) { if (S > 0.55) drawCars(i, j, info, px, py, t, info.bridge ? BR_HD : 0); drawPeds(i, j, info, px, py, t); }
+      else { if (info.g === 'water') drawShips(i, j, px, py, t); else drawPeds(i, j, info, px, py, t); }
       if (sp.ov) { ctx.drawImage(sp.ov.c, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h); drawTrain(i, j, info, px, py, t); }
     }
   }

@@ -4,7 +4,7 @@
   var STORE = 'endless-city:v2:';
   function loadEdits() { try { edits = JSON.parse(localStorage.getItem(STORE + SEED) || '[]'); } catch (e) { edits = []; } if (!Array.isArray(edits)) edits = []; }
   function saveEdits() { try { localStorage.setItem(STORE + SEED, JSON.stringify(edits)); } catch (e) {} }
-  var TILEINFO = { road: { g: 'road', road: 'x' }, grass: { g: 'grass' }, plaza: { g: 'plaza' }, water: { g: 'water' }, sand: { g: 'sand' }, pave: { g: 'pave' }, tennis: { g: 'pave', court: 'tennis' }, basket: { g: 'pave', court: 'basket' }, cafe: { g: 'plaza', deco: 'cafe', uv: 0 }, bench: { g: 'plaza', deco: 'bench' } };
+  var TILEINFO = { road: { g: 'road', road: 'x' }, grass: { g: 'grass' }, plaza: { g: 'plaza' }, water: { g: 'water' }, sand: { g: 'sand' }, pave: { g: 'pave' }, tennis: { g: 'pave', court: 'tennis', half: 0 }, basket: { g: 'pave', court: 'basket', half: 0 }, cafe: { g: 'plaza', deco: 'cafe', uv: 0 }, bench: { g: 'plaza', deco: 'bench' } };
   function planFor(e) {
     var rng = mulberry(e.s >>> 0), T = THEMES[e.theme], w = e.w, h = e.h;
     if (!T.variable) { var f = T.fixed[0]; w = f[0]; h = f[1]; for (var k = 0; k < T.fixed.length; k++) if (T.fixed[k][0] === e.w && T.fixed[k][1] === e.h) { w = e.w; h = e.h; } }
@@ -24,12 +24,19 @@
         cells.forEach(function (c) {
           var pc = pl.c[c[0]][c[1]], o;
           if (!pc) o = { g: 'pave', deco: ((c[0] + c[1]) % 2) ? 'tree' : null };
-          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win' };
+          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win', pier: !!pc.pier, roof: pc.pin ? 3 : 0 };
           overrides.set(c[2], o); owner.set(c[2], n);
         });
       } else if (e.t === 't') {
         var kk = e.i + ',' + e.j; if (owner.has(kk)) clearOwner(owner.get(kk));
-        var ti = TILEINFO[e.g]; if (ti) { var o2 = JSON.parse(JSON.stringify(ti)); if (e.g === 'grass' && ((e.i * 7 + e.j * 3) % 3 === 0)) o2.deco = 'tree'; overrides.set(kk, o2); }
+        var ti = TILEINFO[e.g]; if (ti) {
+          var o2 = JSON.parse(JSON.stringify(ti)); if (e.g === 'grass' && ((e.i * 7 + e.j * 3) % 3 === 0)) o2.deco = 'tree';
+          if (ti.court) {                                  // a court is two cells long: the second half goes next door
+            o2.rot = !!e.rot; var k2 = (e.i + (e.rot ? 0 : 1)) + ',' + (e.j + (e.rot ? 1 : 0)), o3 = JSON.parse(JSON.stringify(o2));
+            if (owner.has(k2)) clearOwner(owner.get(k2)); o3.half = 1; overrides.set(k2, o3); owner.set(k2, n);
+          }
+          overrides.set(kk, o2); owner.set(kk, n);
+        }
       }
     });
     flush();
@@ -46,7 +53,7 @@
       for (var n = edits.length - 1; n >= 0 && !hit; n--) { var e = edits[n]; if (e.t === 'b') { var pl = planFor(e); if (c[0] >= e.i && c[0] < e.i + pl.w && c[1] >= e.j && c[1] < e.j + pl.h && pl.c[c[0] - e.i][c[1] - e.j]) hit = n; } }
       if (hit != null) { edits.splice(hit, 1); saveEdits(); rebuildOverrides(); }
       else applyEdit({ t: 't', i: c[0], j: c[1], g: 'pave' });
-    } else if (tool === 'tile') applyEdit({ t: 't', i: c[0], j: c[1], g: sel.tile });
+    } else if (tool === 'tile') applyEdit({ t: 't', i: c[0], j: c[1], g: sel.tile, rot: sel.rot });
     else applyEdit({ t: 'b', i: c[0], j: c[1], theme: sel.theme, w: sel.w, h: sel.h, H: sel.H, rot: sel.rot, pal: sel.pal, s: Math.floor(Math.random() * 4294967296) });
   }
 
