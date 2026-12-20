@@ -17,15 +17,23 @@ function hwOverMetro(ax, s, seg) {                            // the metro keeps
   for (var e = seg; e <= seg + 1; e++) for (var q = s - 1; q <= s; q++) if (ax === 'J' ? (HI(e) && hwRun('I', e, q)) : (HJ(e) && hwRun('J', e, q))) return true;
   return false;
 }
-function metroJ(a, seg) {                                     // avenue at i=a*P, stretch seg along j
-  var k = 'J' + a + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = !HJ(a) && !hwOverMetro('J', a, seg) && (trunkJ(a) || branchSeg(a, seg, trunkI, 65)) && dry(a * P, seg * P + 5) && dry(a * P, seg * P) && dry(a * P, (seg + 1) * P);
-  if (mjCache.size > 20000) mjCache.clear();
+/* a stretch is only built where every cell of it, and both end crossings, is ordinary street: never water, never a park the avenue disappears into */
+function segRoad(ax, s, seg) { for (var k = 0; k <= P; k++) if ((ax === 'J' ? roadKind(s * P, seg * P + k) : roadKind(seg * P + k, s * P)) !== 'road') return false; return true; }
+function rawJ(a, seg) {
+  var k = 'rJ' + a + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
+  v = !HJ(a) && !hwOverMetro('J', a, seg) && (trunkJ(a) || branchSeg(a, seg, trunkI, 65)) && segRoad('J', a, seg);
   mjCache.set(k, v); return v;
 }
-function metroI(c, seg) {
+function rawI(c, seg) {
+  var k = 'rI' + c + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
+  v = !HI(c) && !hwOverMetro('I', c, seg) && (trunkI(c) || branchSeg(c, seg, trunkJ, 68)) && segRoad('I', c, seg);
+  mjCache.set(k, v); return v;
+}
+function metroJ(a, seg) { return rawJ(a, seg); }               // avenue i = a*P, running along j
+function metroI(c, seg) {                                      // lines never cross: where a north-south line runs straight through, an east-west one stops short (a three-way at most)
   var k = 'I' + c + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = !HI(c) && !hwOverMetro('I', c, seg) && (trunkI(c) || branchSeg(c, seg, trunkJ, 68)) && dry(seg * P + 5, c * P) && dry(seg * P, c * P) && dry((seg + 1) * P, c * P);
+  v = rawI(c, seg) && !(rawJ(seg, c - 1) && rawJ(seg, c) && rawI(c, seg - 1));
+  if (mjCache.size > 30000) mjCache.clear();
   mjCache.set(k, v); return v;
 }
 function stationAt(axis, s, seg) {

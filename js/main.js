@@ -51,10 +51,11 @@ function frame(now) {
       emit(sp.e, px - sp.ox, sy0, sp.w, sp.h, 1);
       if (info.g === 'water') emitShips(i, j, px, py, t);                       // ships first, so a bridge deck laid over them hides what is beneath it
       if (sp.ov && info.bridge) emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1);
-      if (info.road) { if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); if (info.sig) emitSignals(i, j, info, px, py, t); }
+      if (info.road) { emitParked(i, j, info, px, py); if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); if (info.sig) emitSignals(i, j, info, px, py, t); }
       else if (info.g !== 'water') emitPeds(i, j, info, px, py, t);
       if (sp.ov && !info.bridge) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); }
       if (info.hw) emitHwCars(i, j, info, px, py, t);
+      if (info.rp) emitRampCars(i, j, info, px, py, t);
     }
   }
   if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);

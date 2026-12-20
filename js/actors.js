@@ -5,7 +5,7 @@
 var FLEET = [['#ece7dc', 0.22], ['#2a2a2e', 0.20], ['#aeb2b8', 0.17], ['#62666e', 0.14], ['#2f62b0', 0.09], ['#b53434', 0.08], ['#7b5a3c', 0.04], ['#2f7d58', 0.03], ['#d9ba48', 0.03]];   // white, black, silver, grey lead, as on real roads
 var FLEETC = FLEET.map(function (f) { return colorSet(f[0]); }), TAXI = colorSet('#f2c230'), VGLASS = colorSet('#15131a'), VTYRE = colorSet('#1a1411');
 var TRUCKC = ['#f0ece4', '#d0d2d6', '#c8492a', '#2f62b0', '#7b5a3c', '#2f7d58'].map(colorSet), BUSC = ['#3f86d0', '#e6a030', '#d8d0c0'].map(colorSet), CABC = ['#c8492a', '#2f62b0', '#e8e4dc', '#2a2a2e'].map(colorSet);
-var VG = 2.4, VS = { nostroke: true }, LIGHT = { top: '#fff4d0', hi: '#fff4d0', left: '#fff4d0', right: '#fff4d0' }, TAIL = { top: '#ff5a3a', hi: '#ff5a3a', left: '#ff5a3a', right: '#ff5a3a' };
+var VG = 2.5, VS = { nostroke: true }, LIGHT = { top: '#fff4d0', hi: '#fff4d0', left: '#fff4d0', right: '#fff4d0' }, TAIL = { top: '#ff5a3a', hi: '#ff5a3a', left: '#ff5a3a', right: '#ff5a3a' };
 function fleetIdx(u) { for (var k = 0; k < FLEET.length; k++) { u -= FLEET[k][1]; if (u <= 0) return k; } return 1; }
 function vehOf(lane, n, d) {
   var tx = 0.02 + 0.3 * d * d, u = hash(lane, n, 45), q = hash(lane, n, 46), c = hash(lane, n, 47), cb = Math.floor(hash(lane, n, 48) * CABC.length), ci;
@@ -21,7 +21,65 @@ function emitCars(i, j, info, px, py, t) {
   var kinds = info.road === 'x' ? ['j', 'i'] : [info.road], occ = info.major ? 0.62 : 0.2;
   for (var kk = 0; kk < kinds.length; kk++) {
     var kind = kinds[kk], lf = info.bridge ? function (pos) { return bridgeLift(info, kind, pos); } : null;
-    streamCars(i, j, kind, px, py, t, occ, info.major ? 0 : 1, 0, 1, lf);
+    if (info.major) streamAve(i, j, kind, px, py, t, occ, lf); else streamCars(i, j, kind, px, py, t, occ, 1, 0, 1, lf);
+  }
+}
+/* Avenue traffic moves in step with the lights. Every car in a lane shares one cycle: the whole lane advances two slots while its light is green and stands
+   still, queued behind the stop line, while it is red. The slots are spaced so that, standing, every car sits exactly behind a line and none inside a crossing. */
+var CYC = 24, SL = 2.5;
+function sgD(axis, t) { var tt = axis ? t + 12 : t, c = Math.floor(tt / CYC), u = tt - c * CYC; return 2 * SL * c + 2 * SL * smooth(clamp((u - 0.5) / 10, 0, 1)); }
+function sigState(axis, t) { var u = (t + (axis ? 12 : 0)) % CYC; return (u >= 0.3 && u < 9.5) ? 0 : (u >= 9.5 && u < 11) ? 1 : 2; }
+function streamAve(i, j, kind, px, py, t, occ, liftFn) {
+  var along = kind === 'j' ? j : i, lane = kind === 'j' ? i : j, li = mod(lane, P), dir = li ? -1 : 1, D = sgD(kind === 'j' ? 0 : 1, t), base = dir * D, off = dir > 0 ? -0.45 : 2.45;
+  var lc = li === 0 ? 0.6 : 0.4, n0 = Math.ceil((along - off - base - 0.95) / SL), n1 = Math.floor((along + 1 - off - base + 0.4) / SL);
+  for (var n = n0; n <= n1; n++) {
+    if (hash(lane, n, 42) > occ) continue;
+    var pos = n * SL + off + base + (hash(lane, n, 41) - 0.5) * 0.1;
+    if (Math.floor(pos + 0.55) < along || Math.floor(pos - 0.2) > along) continue;
+    var d = kind === 'j' ? district(lane, n * SL) : district(n * SL, lane), v = vehOf(lane, n, d);
+    if (Math.floor(pos + v.len / 2) !== along) continue;
+    var c = pos - along, lift = liftFn ? liftFn(pos) : 0, ca = kind === 'j' ? lc : c, cb2 = kind === 'j' ? c : lc;
+    var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); });
+    emitActor(A, px + (ca - cb2) * TW / 2, py + (ca + cb2) * TH / 2 - lift, 1);
+  }
+}
+/* cars parked along the kerb: both sides of a street, the kerb lane of an avenue */
+function emitParked(i, j, info, px, py) {
+  if (reduce || !CFG.traffic || S < 0.7 || info.road === 'x' || info.bridge || info.alley || info.svc || info.lane === 'bus') return;
+  var sides;
+  if (info.minor) sides = [[0.3, 1], [0.7, -1]];
+  else if (info.major && info.walk) { var s = info.side; sides = [[s ? 0.72 : 0.28, s ? -1 : 1]]; }
+  else return;
+  var kind = info.road, along = kind === 'j' ? j : i;
+  for (var si = 0; si < sides.length; si++) for (var sl = 0; sl < 2; sl++) {
+    if (hash(i * 3 + si, j * 5 + sl, 300) > 0.34) continue;
+    var v = vehOf(i * 11 + si, j * 7 + sl, 0.4), tries = 0; while (v.len > 0.35 && tries++ < 4) v = vehOf(i * 11 + si + tries * 97, j * 7 + sl, 0.4);
+    var dir = sides[si][1], u = 0.27 + sl * 0.46 + (hash(i, j + sl, 301) - 0.5) * 0.1, ca = kind === 'j' ? sides[si][0] : u, cb2 = kind === 'j' ? u : sides[si][0];
+    var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); });
+    emitActor(A, px + (ca - cb2) * TW / 2, py + (ca + cb2) * TH / 2, 1);
+  }
+}
+/* cars on the interchange ramps: a slow file along each path */
+function rampPos(path, s) {
+  var p = path.pts, cum = path.cum; if (!cum) { cum = path.cum = [0]; for (var k = 1; k < p.length; k++) cum.push(cum[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1])); }
+  var lo = 0, hi = p.length - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+  var f = (s - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = p[lo], b = p[hi];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, b[0] - a[0], b[1] - a[1]];
+}
+function emitRampCars(i, j, info, px, py, t) {
+  if (reduce || !CFG.traffic || !info.rp) return;
+  var seen = [];
+  for (var q = 0; q < info.rp.length; q++) {
+    var path = info.rp[q].path; if (seen.indexOf(path) >= 0) continue; seen.push(path);
+    var gap = 3.0, nc = Math.floor(path.len / gap), pid = Math.floor(path.pts[0][0] * 7 + path.pts[0][1] * 13);
+    for (var c = 0; c < nc; c++) {
+      if (hash(pid, c, 302) > 0.7) continue;
+      var s = (c * gap + t * 0.9) % path.len; if (path.fwd < 0) s = path.len - s;
+      var r = rampPos(path, s); if (Math.floor(r[0]) !== i || Math.floor(r[1]) !== j) continue;
+      var v = vehOf(pid, c, 0.4), kind = Math.abs(r[3]) > Math.abs(r[4]) ? 'i' : 'j', dir = (kind === 'i' ? r[3] : r[4]) * path.fwd >= 0 ? 1 : -1;     // the tangent points along the path; the car faces the way it travels
+      var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); }), lx = r[0] - i, ly = r[1] - j;
+      emitActor(A, px + (lx - ly) * TW / 2, py + (lx + ly) * TH / 2 - r[2], 1);
+    }
   }
 }
 function emitHwCars(i, j, info, px, py, t) {                       // traffic on the expressway: on a viaduct, or down in a trench
@@ -98,7 +156,12 @@ function emitPeds(i, j, info, px, py, t) {
         emitPed(px, py, kind === 'j' ? cross : u, kind === 'j' ? u : cross, Math.floor(hash(lane, n, 53) * PEDC.length), Math.floor(hash(lane, n, 54) * SKIN.length), 0);
       }
     }
-  } else if ((info.g === 'plaza' || info.g === 'sand' || info.park) && !info.deco && !info.h && !info.court && hash(i, j, 60) < 0.2) {
+  } else if (info.deco === 'net') {                                                              // a volleyball game: four players jumping at the net
+    for (var pq = 0; pq < 4; pq++) {
+      var side = pq < 2 ? 0.25 : 0.75, al = pq % 2 ? 0.32 : 0.68, jmp = Math.abs(Math.sin(t * 2.6 + pq * 1.7 + hash(i, j, 66) * 6)) * 5;
+      emitPed(px, py, info.rot ? al : side, info.rot ? side : al, (pq * 2 + i) & 7 ? (pq + 3) % PEDC.length : 0, (pq + j) & 3, jmp);
+    }
+  } else if ((info.g === 'plaza' || info.g === 'sand' || info.park || info.promen) && info.deco !== 'tree' && info.deco !== 'tower' && info.deco !== 'bench' && info.deco !== 'planter' && !info.h && !info.court && hash(i, j, 60) < (info.g === 'sand' ? 0.55 : 0.22)) {
     var ph = hash(i, j, 61) * 6.28, sp = 0.6 + hash(i, j, 62);
     emitPed(px, py, 0.5 + 0.34 * Math.sin(t * 0.11 * sp + ph), 0.5 + 0.3 * Math.sin(t * 0.07 * sp + ph * 2), Math.floor(hash(i, j, 63) * PEDC.length), Math.floor(hash(i, j, 64) * SKIN.length), 0);
   }
@@ -106,7 +169,7 @@ function emitPeds(i, j, info, px, py, t) {
 
 /* trains: two tracks per deck, one train per track, eased between the ends of the run so they slow in and out like stops.
    A car is one sprite emitted in the cell that holds its front end, on the cell column that carries the seam between the two lanes. */
-var TRAIN = { top: '#f2c27a', hi: '#fff0c8', left: '#e8a04c', right: '#9a5a26' }, TCAR = 0.86, TLEN = 3 * TCAR + 0.1;
+var TRAIN = { top: '#ece4d4', hi: '#fffaf0', left: '#d4c8b0', right: '#8a7e68' }, TCAR = 0.86, TLEN = 3 * TCAR + 0.1;
 function emitTrains(i, j, info, px, py, t) {
   if (reduce || !CFG.trains || !info.metro) return;
   var m = info.metro, ax;
@@ -120,7 +183,7 @@ function emitTrains(i, j, info, px, py, t) {
         var cx = x + (c - 1) * (TCAR + 0.05);
         if (Math.floor(cx + TCAR / 2) !== along) continue;
         var rel = cx - along, A = actorSprite('tr' + ax, 64, 70, 32, 56, function (g) {
-          if (ax === 0) box(g, 32, 40, 0.4, 0.6, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0, FH * 1.5, TRAIN, VS); else box(g, 32, 40, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0.4, 0.6, 0, FH * 1.5, TRAIN, VS); });
+          var WO = { nostroke: true, win: 'win', cols: 5, litp: 1, rng: mulberry(11 + ax) }; if (ax === 0) box(g, 32, 40, 0.4, 0.6, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0, FH * 1.5, TRAIN, WO); else box(g, 32, 40, 0.5 - TCAR / 2, 0.5 + TCAR / 2, 0.4, 0.6, 0, FH * 1.5, TRAIN, WO); });
         var a = ax === 0 ? off : rel, b = ax === 0 ? rel : off;
         emitActor(A, px + (a - b) * TW / 2, py + (a + b) * TH / 2 - HT * FH - 1, 1);
       }
@@ -225,23 +288,21 @@ function drawBirds(t, dt, x0, y0, x1, y1) {
   }
 }
 
-/* traffic lights on the corners of every crossing of two avenues; boulevards get a taller double head. They cycle: one road runs while the other waits. */
+/* traffic lights: one pole on the outer corner of each cell of a four-way crossing, with a three-lamp head, as on the side poles of a European junction.
+   Boulevards get a taller pole. The lamps follow the same cycle that the cars obey. */
 function emitSignals(i, j, info, px, py, t) {
   if (reduce || !CFG.lights || !info.sig || S < 0.7) return;
-  var u = (t + info.sig.ph) % 24, sJ = u < 10 ? 0 : u < 12 ? 1 : 2, sI = u < 12 ? 2 : u < 22 ? 0 : 1, big = info.sig.n === 2;
-  var spots = [[0.06, 0.06, sJ], [0.94, 0.94, sJ], [0.94, 0.06, sI], [0.06, 0.94, sI]];
-  for (var k = 0; k < 4; k++) {
-    var sp = spots[k], st = sp[2];
-    var A = actorSprite('sig|' + st + '|' + (big ? 1 : 0), 20, 56, 10, 48, function (g) {
-      var hh = big ? FH * 3.2 : FH * 2.4;
-      box(g, 10, 48, -0.03, 0.03, -0.03, 0.03, 0, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });
-      if (big) box(g, 10, 48, -0.2, 0.03, -0.02, 0.02, hh - 2, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });
-      var cols = ['#4dff9a', '#ffc040', '#ff4a3a'], c = cols[st], hx = 10, hy = 48 - hh - 1;
-      g.fillStyle = '#1a120c'; g.fillRect(hx - 2.5, hy - 3, 5, 8);
-      var gr = g.createRadialGradient(hx, hy + (st === 0 ? 3 : st === 1 ? 1 : -1), 0, hx, hy + (st === 0 ? 3 : st === 1 ? 1 : -1), 8); gr.addColorStop(0, c); gr.addColorStop(0.25, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 0.55; g.fillStyle = gr; g.fillRect(hx - 9, hy - 8, 18, 18); g.globalAlpha = 1;
-      g.fillStyle = c; g.fillRect(hx - 1.2, hy + (st === 2 ? -2.5 : st === 1 ? 0 : 2.5), 2.4, 2.4);
-    });
-    emitActor(A, px + (sp[0] - sp[1]) * TW / 2, py + (sp[0] + sp[1]) * TH / 2, 1);
-  }
+  var sg = info.sig, ax = (sg.cx === sg.cy) ? 0 : 1, st = sigState(ax, t), big = sg.n === 2;
+  var A = actorSprite('sig|' + st + '|' + (big ? 1 : 0), 20, 56, 10, 48, function (g) {
+    var hh = big ? FH * 3.0 : FH * 2.3;
+    box(g, 10, 48, -0.025, 0.025, -0.025, 0.025, 0, hh, { top: '#5a4a3c', hi: '#8a7058', left: '#3a2e24', right: '#1e1812' }, { nostroke: true });
+    var hx = 10, hy = 48 - hh - 5; g.fillStyle = '#17100b'; g.fillRect(hx - 2.6, hy - 1, 5.2, 12);
+    var cols = ['#ff4a3a', '#ffc040', '#4dff9a'], on = st === 2 ? 0 : st === 1 ? 1 : 2;
+    for (var q = 0; q < 3; q++) {
+      var cy = hy + 2 + q * 3.6, lit = q === on;
+      if (lit) { var gr = g.createRadialGradient(hx, cy, 0, hx, cy, 7); gr.addColorStop(0, cols[q]); gr.addColorStop(0.3, cols[q]); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.5; g.fillStyle = gr; g.fillRect(hx - 8, cy - 8, 16, 16); g.globalAlpha = 1; }
+      g.fillStyle = lit ? cols[q] : '#3a2a22'; g.beginPath(); g.arc(hx, cy, 1.5, 0, 6.3); g.fill();
+    }
+  });
+  emitActor(A, px + ((sg.cx ? 0.93 : 0.07) - (sg.cy ? 0.93 : 0.07)) * TW / 2, py + ((sg.cx ? 0.93 : 0.07) + (sg.cy ? 0.93 : 0.07)) * TH / 2, 1);
 }

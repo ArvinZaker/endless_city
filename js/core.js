@@ -53,7 +53,7 @@ var STAND = { top: '#b98650', hi: '#f0c088', left: '#7a5430', right: '#3e2a16' }
 var TREE = [colorSet('#3fb585'), colorSet('#7cc04e'), colorSet('#e8883a')];
 var TRUNK = { top: '#5a3a24', hi: '#8a5a38', left: '#3e2616', right: '#20120a' };
 var CONT = ['#e5782a', '#d03e2c', '#2eb394', '#eeb830', '#3f86d0', '#b3622f'].map(colorSet);
-var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e4029', grass: '#1f6244', sand: '#d6a766', water: '#0f4f66', field: '#27804f', lot: '#3d291b', quay: '#4a3524', walk: '#6a4a33' };
+var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e4029', grass: '#1f6244', sand: '#d6a766', water: '#0f4f66', field: '#27804f', lot: '#3d291b', quay: '#4a3524', walk: '#bba98e' };
 
 /* ----- camera. World pixels are drawn at a fixed scale; S zooms the whole canvas so zooming never rebuilds a sprite ----- */
 var TW = 64, TH = 32, FH = 9, Z = 1, S = 1, camX = 0, camY = 0;

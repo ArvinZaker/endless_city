@@ -125,6 +125,7 @@ function stampPlan(grid, bx, by, plan, pal, litp, rng) {
       o = { g: 'pave', h: c.h, ins: c.row ? 0.06 : 0.03, pal: c.row ? c.pv : pal, caps: c.caps || null, fl: c.fl || null, litp: litp, win: 'win', pier: !!c.pier || (c.h >= 14 && rng() < 0.25), corn: c.h >= 6 && rng() < 0.45 };
       if (c.h >= 3 && !c.caps && rng() < 0.55) { var q = rng(); o.roof = q < 0.3 ? 1 : q < 0.5 ? 2 : (q < 0.78 && c.h <= 16) ? 4 : (c.h >= 8 ? 3 : 1); }
       else if (c.pin) o.roof = 3;
+      o.orn = pickOrn(c.h, rng, !!c.row);
       if (c.row) o.roof = 9;
       else if (!c.caps && c.h >= 3) { var q2 = rng(); if (q2 < 0.2) o.roof = 5; else if (q2 < 0.3) o.roof = 6; else if (q2 < 0.38 && c.h <= 12) o.roof = 7; else if (q2 < 0.48 && c.h <= 14) o.roof = 8; }
     }
@@ -182,7 +183,7 @@ function fillBuildings(grid, par, rng, d, res) {
   for (x = 0; x < par.w; x++) for (y = 0; y < par.h; y++) {
     var ix = (par.y + y) * 8 + (par.x + x); if (grid[ix] || occ[x][y]) continue;
     var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), u = rng();
-    if (edge && u < fillP) grid[ix] = { g: 'pave', h: R(rng, 2, 4 + Math.round(d * 5)), ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : (rng() < 0.3 ? 4 : 0) };
+    if (edge && u < fillP) { var hh = R(rng, 2, 4 + Math.round(d * 5)); grid[ix] = { g: 'pave', h: hh, ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : (rng() < 0.3 ? 4 : 0), orn: pickOrn(hh, rng, false) }; }
     else if (edge && u < fillP + 0.05) grid[ix] = { g: 'grass', deco: 'tree', tv: Math.floor(rng() * 3) };
     else if (edge) grid[ix] = furnish(rng, 0.4);
     else if (cb > 0 && rng() < 0.06 && putCourt(grid, par, x, y, rng)) cb--;
@@ -244,14 +245,18 @@ function fillPlaza(grid, par, rng) {
     grid[(par.y + y) * 8 + (par.x + x)] = o;
   }
 }
-function fillBeach(grid, rng) {                          // sand with umbrellas, loungers, palms, a boardwalk and the odd beach hut
+function fillBeach(grid, rng) {                          // a promenade behind, then sand with umbrellas, towels, loungers, volleyball courts, a lifeguard tower and palms
+  var towers = 0;
   for (var k = 0; k < 64; k++) {
-    var x = k % 8, y = (k / 8) | 0, o = { g: 'sand' }, r = rng(), land = Math.min(x, y, 7 - x, 7 - y) === 0;
-    if (land && r < 0.7) o = { g: 'pave', park: true };
-    else if (r < 0.2) { o.deco = 'umbrella'; o.uv = Math.floor(rng() * 3); }
-    else if (r < 0.34) { o.deco = 'lounger'; o.rot = rng() < 0.5; o.uv = Math.floor(rng() * 3); }
-    else if (r < 0.42) { o.deco = 'tree'; o.tv = 0; }
-    else if (r < 0.455) o = { g: 'sand', h: 2, ins: 0.2, pal: 3, win: 'none' };
+    var x = k % 8, y = (k / 8) | 0, o = { g: 'sand' }, r = rng(), edge = Math.min(x, y, 7 - x, 7 - y) === 0;
+    if (edge && r < 0.8) o = r < 0.2 ? { g: 'pave', promen: true, deco: 'bench', rot: rng() < 0.5 } : r < 0.45 ? { g: 'pave', promen: true, deco: 'tree', tv: Math.floor(rng() * 3) } : { g: 'pave', promen: true };
+    else if (r < 0.16) { o.deco = 'umbrella'; o.uv = Math.floor(rng() * 3); }
+    else if (r < 0.25) { o.deco = 'lounger'; o.rot = rng() < 0.5; o.uv = Math.floor(rng() * 3); }
+    else if (r < 0.33) { o.deco = 'towel'; o.rot = rng() < 0.5; o.uv = Math.floor(rng() * 3); }
+    else if (r < 0.41 && !edge) { o.deco = 'net'; o.rot = rng() < 0.5; }
+    else if (r < 0.44 && towers < 2 && !edge) { o.deco = 'tower'; towers++; }
+    else if (r < 0.5) { o.deco = 'tree'; o.tv = 0; }
+    else if (r < 0.515) o = { g: 'sand', h: 2, ins: 0.2, pal: 3, win: 'none' };
     grid[k] = o;
   }
 }
@@ -295,8 +300,11 @@ function blockLayout(bi, bj) {
   else { road(ki, 0, 1, 8, 'j'); var left = rng() < 0.5; parcels.push(left ? { x: 0, y: 0, w: ki, h: 8 } : { x: ki + 1, y: 0, w: 7 - ki, h: 8 });
     var sx = left ? ki + 1 : 0, sw = left ? 7 - ki : ki; road(sx, kj, sw, 1, 'i'); parcels.push({ x: sx, y: 0, w: sw, h: kj }, { x: sx, y: kj + 1, w: sw, h: 7 - kj }); }
   var hwL = hwRun('J', bi, bj), hwR = hwRun('J', bi + 1, bj), hwT = hwRun('I', bj, bi), hwB = hwRun('I', bj + 1, bi);
-  if (hwL || hwR || hwT || hwB) {                                    // keep two cells beside a highway free: a service road and a green verge
-    var iL = hwL ? 2 : 0, iR = hwR ? 2 : 0, iT = hwT ? 2 : 0, iB = hwB ? 2 : 0, np = [];
+  var mtL = metroJ(bi, bj), mtR = metroJ(bi + 1, bj), mtT = metroI(bj, bi), mtB = metroI(bj + 1, bi);
+  var bvL = hash(bi, 0, 98) < 0.2, bvR = hash(bi + 1, 0, 98) < 0.2, bvT = hash(0, bj, 98) < 0.2, bvB = hash(0, bj + 1, 98) < 0.2;
+  var iL = hwL ? 2 : (bvL || mtL) ? 1 : 0, iR = hwR ? 2 : (bvR || mtR) ? 1 : 0, iT = hwT ? 2 : (bvT || mtT) ? 1 : 0, iB = hwB ? 2 : (bvB || mtB) ? 1 : 0;
+  if (iL || iR || iT || iB) {                                        // a strip beside the avenue is kept clear: service road and verge (highway), promenade (boulevard), verge (metro)
+    var np = [];
     parcels.forEach(function (q) { var x0 = Math.max(q.x, iL), x1 = Math.min(q.x + q.w, 8 - iR), y0 = Math.max(q.y, iT), y1 = Math.min(q.y + q.h, 8 - iB); if (x1 > x0 && y1 > y0) np.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); });
     parcels = np;
   }
@@ -315,21 +323,26 @@ function blockLayout(bi, bj) {
       fillBuildings(grid, par, rng, d, res);
     }
   }
-  if (hwL || hwR || hwT || hwB) {
+  if (iL || iR || iT || iB) {
     var svc = function (x, y, dir) { grid[y * 8 + x] = { g: 'minor', road: dir, minor: true, svc: true }; };
     var verge = function (x, y) { grid[y * 8 + x] = { g: 'grass', deco: hash(bi * 8 + x, bj * 8 + y, 106) < 0.55 ? 'tree' : null, tv: Math.floor(hash(bi * 8 + x, bj * 8 + y, 107) * 3) }; };
+    var prom = function (x, y, dir) { var n = dir === 'j' ? y : x; grid[y * 8 + x] = n % 2 === 0 ? { g: 'pave', promen: true, deco: 'tree', tv: n % 3 } : { g: 'pave', promen: true, deco: n % 4 === 1 ? 'bench' : null, rot: dir === 'j' }; };
+    var side = function (hw, bv, x0, y0, dx, dy, dir, k) {          // paint outward from the avenue, one cell per step
+      var x = x0 + (dx ? 0 : k), y = y0 + (dy ? 0 : k);
+      if (hw) { svc(x, y, dir); verge(x + dx, y + dy); } else if (bv) prom(x, y, dir); else verge(x, y);
+    };
     for (k = 0; k < 8; k++) {
-      if (hwL) { verge(1, k); svc(0, k, 'j'); } if (hwR) { verge(6, k); svc(7, k, 'j'); }
-      if (hwT) { verge(k, 1); svc(k, 0, 'i'); } if (hwB) { verge(k, 6); svc(k, 7, 'i'); }
+      if (iL) side(hwL, bvL, 0, 0, 1, 0, 'j', k); if (iR) side(hwR, bvR, 7, 0, -1, 0, 'j', k);
+      if (iT) side(hwT, bvT, 0, 0, 0, 1, 'i', k); if (iB) side(hwB, bvB, 0, 7, 0, -1, 'i', k);
     }
-    for (k = 0; k < 64; k++) {                                       // beyond the verge: low sheds, supermarkets and car parks
+    for (k = 0; k < 64; k++) {                                       // beyond the verge of a highway: low sheds, supermarkets and car parks
       var gx2 = k % 8, gy2 = Math.floor(k / 8), dist = Math.min(hwL ? gx2 : 99, hwR ? 7 - gx2 : 99, hwT ? gy2 : 99, hwB ? 7 - gy2 : 99), cc = grid[k];
-      if (dist < 2 || dist > 4 || !cc || cc.ramp) continue;
-      if (cc.h) { var cp2 = {}; for (var k2 in cc) cp2[k2] = cc[k2]; cp2.h = Math.min(cc.h, 2 + (k % 2)); cp2.caps = null; cp2.fl = null; cp2.roof = (k % 3 === 0) ? 5 : 1; cp2.pier = false; cp2.win = 'band'; grid[k] = cp2; }
+      if (dist < 2 || dist > 4 || !cc) continue;
+      if (cc.h) { var cp2 = {}; for (var k2 in cc) cp2[k2] = cc[k2]; cp2.h = Math.min(cc.h, 2 + (k % 2)); cp2.caps = null; cp2.fl = null; cp2.roof = (k % 3 === 0) ? 5 : 1; cp2.pier = false; cp2.win = 'band'; cp2.orn = null; grid[k] = cp2; }
       else if (dist <= 3 && hash(bi * 8 + gx2, bj * 8 + gy2, 108) < 0.5) grid[k] = { g: 'pave', lot: true };
     }
   }
-  interchangeAt(grid, bi, bj);
+  interchangeLawns(grid, bi, bj);
   /* keep the frontage along a metro avenue low so the viaduct and its trains stay in view */
   var mL = metroJ(bi, bj), mR = metroJ(bi + 1, bj), mT = metroI(bj, bi), mB = metroI(bj + 1, bi);
   if (mL || mR || mT || mB) for (k = 0; k < 64; k++) {
@@ -387,6 +400,7 @@ function bridgeRun(ax, a, seg) {
     var N = L * P - 2;
     v = { type: type, start: s0 * P + 2, N: N, R: Math.min(5, Math.floor(N / 3)), ax: ax, a: a };
   }
+  if (v && ax === 'I') for (var xa = s0; xa <= s1 + 1 && v; xa++) if (bridgeRun('J', xa, a - 1) || bridgeRun('J', xa, a)) v = null;   // bridges do not cross each other
   if (brCache.size > 4000) brCache.clear();
   for (q = s0; q <= s1; q++) brCache.set(ax + a + ',' + q, v);
   return v;
@@ -435,43 +449,98 @@ function hwInfo(i, j) {
 }
 /* ramp structures: a cell holds strips, each running from one edge to another (a straight run or a quarter turn), with a height at each end.
    Local coordinates: p is the distance from the highway, q the distance from the cross street; the edges are H (toward the highway), h (away), C (toward the cross street), c (away). */
-function edgeMap(ax, sx, sy) {
-  var m = ax === 'J' ? { H: 'W', h: 'E', C: 'N', c: 'S' } : { H: 'N', h: 'S', C: 'W', c: 'E' }, f = { W: sx < 0 ? 'E' : 'W', E: sx < 0 ? 'W' : 'E', N: sy < 0 ? 'S' : 'N', S: sy < 0 ? 'N' : 'S' }, o = {};
-  for (var k in m) o[k] = f[m[k]];
-  return o;
+/* ----- interchanges. Every ramp is a free path laid out in cell units around the crossing and cut into the cells it passes through.
+   A diamond (highway with an avenue, every third crossing at most) has one ramp in each corner: it climbs beside the highway in the
+   green verge and then slides sideways over three cells into the deck, so it joins as a proper merge lane. Where two highways cross
+   there is a cloverleaf: a loop in each quarter and a direct ramp for the right turns. ----- */
+var ichKindCache = new Map(), ichCache = new Map(), RAMP_W = 0.3;
+function ichgKind(A, C) {
+  var key = A + ',' + C, v = ichKindCache.get(key); if (v !== undefined) return v;
+  v = null;
+  var rj = hwRun('J', A, C - 1), ri = hwRun('I', C, A - 1), hj = rj && rj === hwRun('J', A, C), hi = ri && ri === hwRun('I', C, A);
+  if ((hj || hi) && blockFeature(A - 1, C - 1).t === 'land' && blockFeature(A, C - 1).t === 'land' && blockFeature(A - 1, C).t === 'land' && blockFeature(A, C).t === 'land') {
+    if (hj && hi) v = 'clover';
+    else { var run = hj ? rj : ri; if (run.mode !== 'sunk') { var idx = hj ? C - run.s0 : A - run.s0; if (mod(idx + Math.floor(hash(run.a, run.s0, 94) * 3), 3) === 0) v = 'diamond'; } }
+  }
+  if (ichKindCache.size > 4000) ichKindCache.clear();
+  ichKindCache.set(key, v); return v;
 }
-function localXY(ax, sx, sy, p, q) { var x = ax === 'J' ? p : q, y = ax === 'J' ? q : p; if (sx < 0) x = 7 - x; if (sy < 0) y = 7 - y; return y * 8 + x; }
-function clearCorner(grid, ax, sx, sy, pmax, qmax) {          // the land under and between the ramps becomes lawn
-  for (var p = 0; p <= pmax; p++) for (var q = 0; q <= qmax; q++) { var k = localXY(ax, sx, sy, p, q), c = grid[k]; if (c && c.svc) continue; grid[k] = { g: 'grass', deco: (p + q) % 3 === 0 ? 'tree' : null, tv: (p * 3 + q) % 3 }; }
+function bez(p0, p1, p2, p3, n) { var o = []; for (var k = 0; k <= n; k++) { var t = k / n, u = 1 - t; o.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]); } return o; }
+function resamplePath(pts, step) {
+  var out = [pts[0]], acc = 0, k;
+  for (k = 1; k < pts.length; k++) {
+    var a = out[out.length - 1], b = pts[k], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    while (d >= step) { var f = step / d; a = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; out.push(a); d = Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  }
+  out.push(pts[pts.length - 1]); return out;
 }
-function placeRamp(grid, ax, sx, sy, p, q, segs) {          // segs: [[from, to, h0, h1], ...] in local edges
-  var x = ax === 'J' ? p : q, y = ax === 'J' ? q : p;
-  if (sx < 0) x = 7 - x; if (sy < 0) y = 7 - y;
-  var em = edgeMap(ax, sx, sy), cell = grid[y * 8 + x];
-  var o = cell && cell.ramp ? cell : (cell && cell.svc ? Object.assign({}, cell, { ramp: [] }) : { g: 'pave', ramp: [] });
-  segs.forEach(function (s) { o.ramp.push({ a: em[s[0]], b: em[s[1]], h0: s[2], h1: s[3] }); });
-  grid[y * 8 + x] = o;
+function withHeights(xy, h0, h1, keep) {                       // heights rise smoothly along the path, from h0 at the start to h1 at the end
+  var L = 0, d = [0], k; for (k = 1; k < xy.length; k++) { L += Math.hypot(xy[k][0] - xy[k - 1][0], xy[k][1] - xy[k - 1][1]); d.push(L); }
+  return xy.map(function (p, n) { var f = d[n] / (L || 1); if (keep) f = Math.min(1, f / keep); return [p[0], p[1], h0 + (h1 - h0) * f]; });
 }
-function interchangeAt(grid, bi, bj) {
-  for (var dx = 0; dx < 2; dx++) for (var dy = 0; dy < 2; dy++) {
-    var A = bi + dx, C = bj + dy, sx = dx ? -1 : 1, sy = dy ? -1 : 1;
-    var hj = hwRun('J', A, C - 1) && hwRun('J', A, C - 1) === hwRun('J', A, C), hi = hwRun('I', C, A - 1) && hwRun('I', C, A - 1) === hwRun('I', C, A);
-    if (!hj && !hi) continue;
-    if (blockFeature(A - 1, C - 1).t !== 'land' || blockFeature(A, C - 1).t !== 'land' || blockFeature(A - 1, C).t !== 'land' || blockFeature(A, C).t !== 'land') continue;
-    if (hj && hi) {                                          // cloverleaf: a loop ramp in each corner, one feeder from each highway
-      var h1 = HWH, h2 = HWH2, hr = (h1 + h2) / 2, ax = 'J', k;
-      clearCorner(grid, ax, sx, sy, 3, 3);
-      var cl = [[0, 2, [['H', 'h', h1, hr]]], [1, 1, [['c', 'h', hr, hr]]], [2, 1, [['H', 'h', hr, hr], ['H', 'C', hr, hr]]], [3, 1, [['H', 'c', hr, hr]]], [3, 2, [['C', 'c', hr, hr]]], [3, 3, [['C', 'H', hr, hr]]], [2, 3, [['h', 'H', hr, hr]]], [1, 3, [['h', 'C', hr, hr]]], [1, 2, [['c', 'C', hr, hr], ['H', 'C', hr, hr]]], [2, 0, [['c', 'C', hr, h2]]]];
-      for (k = 0; k < cl.length; k++) placeRamp(grid, ax, sx, sy, cl[k][0], cl[k][1], cl[k][2]);
-    } else if (hash(A, C, 99) < 0.6) {                       // diamond: one ramp column in each corner, down to the cross street
-      var axis = hj ? 'J' : 'I', H = hj ? HWH : HWH2, n;
-      if (hj && hwRun('J', A, C).mode === 'sunk') continue;
-      clearCorner(grid, axis, sx, sy, 1, 4);
-      for (n = 0; n < 4; n++) placeRamp(grid, axis, sx, sy, 0, n, [['c', 'C', H * (n + 1) / 4, H * n / 4]]);
-      placeRamp(grid, axis, sx, sy, 0, 4, [['c', 'H', H, H]]);        // the ramp swings in and joins the deck
+function rotQ(p, k) { var x = p[0], y = p[1]; for (var q = 0; q < k; q++) { var t = x; x = -y; y = t; } return [x, y]; }
+function ichgPaths(A, C) {
+  var key = A + ',' + C, v = ichCache.get(key); if (v) return v;
+  var kind = ichgKind(A, C), Ox = A * P + 1, Oy = C * P + 1, paths = [], sx, sy, k, n;
+  if (kind === 'diamond') {
+    var rj = hwRun('J', A, C - 1), J = rj && rj === hwRun('J', A, C), run = J ? rj : hwRun('I', C, A), H = run.H, L = 4, T = 3;
+    for (sx = -1; sx <= 1; sx += 2) for (sy = -1; sy <= 1; sy += 2) {
+      var pts = [], x0 = sx * 2.5, xe = sx * 1.0, st = 0.15;
+      for (n = 0; n * st <= L; n++) pts.push([x0, sy * (1 + n * st)]);
+      for (n = 1; n * st <= T; n++) { var u = n * st / T, e = u * u * (3 - 2 * u); pts.push([x0 + (xe - x0) * e, sy * (1 + L + n * st)]); }
+      var hs = pts.map(function (p, idx) { return idx * st <= L ? H * (idx * st) / L : H; });
+      var xy = pts.map(function (p, idx) { return J ? [Ox + p[0], Oy + p[1], hs[idx]] : [Ox + p[1], Oy + p[0], hs[idx]]; });
+      paths.push({ pts: xy, fwd: sx * sy < 0 ? 1 : -1, w: RAMP_W });
+    }
+  } else if (kind === 'clover') {
+    var H1 = HWH, H2 = HWH2;
+    for (k = 0; k < 4; k++) {
+      var hin = k % 2 ? H2 : H1, hout = k % 2 ? H1 : H2, r = 1.5, cc = [-3.9, -3.7];
+      var A0 = [-1, -1.6], E = [cc[0] + r, cc[1]], seg = bez(A0, [-1, -2.8], [E[0], E[1] + 1.4], E, 14);
+      for (n = 1; n <= 36; n++) { var th = -(n / 36) * 1.5 * Math.PI; seg.push([cc[0] + r * Math.cos(th), cc[1] + r * Math.sin(th)]); }
+      var Nn = seg[seg.length - 1], M = [-1.1, -1.0];
+      seg = seg.concat(bez(Nn, [Nn[0] + 1.3, Nn[1]], [M[0] - 1.0, M[1] - 0.2], M, 12).slice(1));
+      seg = resamplePath(seg.map(function (p) { return rotQ(p, k); }), 0.12);
+      paths.push({ pts: withHeights(seg.map(function (p) { return [Ox + p[0], Oy + p[1]]; }), hin, hout), fwd: 1, w: RAMP_W });
+      var out = bez([-1, 5.2], [-1, 2.6], [-2.2, 1.0], [-4.6, 1.0], 20);
+      out = resamplePath(out.map(function (p) { return rotQ(p, k); }), 0.12);
+      paths.push({ pts: withHeights(out.map(function (p) { return [Ox + p[0], Oy + p[1]]; }), hin, hout), fwd: 1, w: RAMP_W });
     }
   }
+  paths.forEach(function (p) { var L = 0; for (var q = 1; q < p.pts.length; q++) L += Math.hypot(p.pts[q][0] - p.pts[q - 1][0], p.pts[q][1] - p.pts[q - 1][1]); p.len = L; });
+  var cells = new Map();                                        // the pieces of path that fall in each cell, with one sample of overlap so neighbours join
+  paths.forEach(function (path) {
+    var pts = path.pts, piece = null, curKey = null, q;
+    for (q = 0; q < pts.length; q++) {
+      var kk = ck(Math.floor(pts[q][0]), Math.floor(pts[q][1]));
+      if (kk !== curKey) {
+        if (piece) piece.idx.push(q);
+        curKey = kk; var cell = cells.get(kk); if (!cell) { cell = { list: [] }; cells.set(kk, cell); }
+        piece = { path: path, idx: q > 0 ? [q - 1, q] : [q] }; cell.list.push(piece);
+      } else piece.idx.push(q);
+    }
+  });
+  v = { kind: kind, paths: paths, cells: cells }; ichCache.set(key, v); if (ichCache.size > 400) ichCache.clear();
+  return v;
 }
+function rampAt(i, j) {
+  var bi = Math.floor(i / P), bj = Math.floor(j / P), out = null;
+  for (var A = bi; A <= bi + 1; A++) for (var C = bj; C <= bj + 1; C++) {
+    if (!ichgKind(A, C)) continue;
+    var c = ichgPaths(A, C).cells.get(ck(i, j)); if (!c) continue;
+    out = out || [];
+    c.list.forEach(function (pc) { var f = pc.idx, a = Math.max(0, f[0] - 1), b = Math.min(pc.path.pts.length - 1, f[f.length - 1] + 1), pts = []; for (var q = a; q <= b; q++) pts.push([pc.path.pts[q][0] - i, pc.path.pts[q][1] - j, pc.path.pts[q][2]]); out.push({ pts: pts, w: pc.path.w, path: pc.path }); });
+  }
+  return out;
+}
+function interchangeLawns(grid, bi, bj) {                       // a cloverleaf takes the whole corner: lawn and trees beneath the loops
+  for (var A = bi; A <= bi + 1; A++) for (var C = bj; C <= bj + 1; C++) {
+    if (ichgKind(A, C) !== 'clover') continue;
+    var x0 = A === bi ? 0 : 2, x1 = A === bi ? 5 : 7, y0 = C === bj ? 0 : 2, y1 = C === bj ? 5 : 7;
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) { var c = grid[y * 8 + x]; if (c && c.svc) continue; grid[y * 8 + x] = { g: 'grass', deco: (x + y) % 3 === 0 ? 'tree' : null, tv: (x * 2 + y) % 3 }; }
+  }
+}
+
 /* ----- subway: lines run under some avenues; every station has entrance kiosks on the pavement just off its crossing ----- */
 function SJ(a) { return hash(a, 0, 100) < 0.14; }
 function SI(c) { return hash(0, c, 100) < 0.14; }
@@ -487,6 +556,11 @@ function dry(i, j) { var s = streetBlocks(i, j); for (var k = 0; k < s.length; k
 function computeInfo(i, j) {
   var ov = overrides.get(i + ',' + j);
   if (ov) return ov;
+  var o = computeInfo0(i, j), rp = rampAt(i, j);
+  return rp ? Object.assign({}, o, { rp: rp }) : o;
+}
+function armRoad(i, j) { return !!cellInfo(i, j).road; }
+function computeInfo0(i, j) {
   var li = mod(i, P), lj = mod(j, P), bi = Math.floor(i / P), bj = Math.floor(j / P);
   if (li < 2 || lj < 2) {
     var rk = roadKind(i, j);
@@ -494,12 +568,15 @@ function computeInfo(i, j) {
     if (rk === 'park') { var pk = parkCell(i, j), hp = hwInfo(i, j); if (hp) pk.hw = hp; return pk; }
     var o = { g: 'road', road: (li < 2 && lj < 2) ? 'x' : (li < 2 ? 'j' : 'i'), major: true, side: li < 2 && lj < 2 ? 0 : (li < 2 ? li : lj) };
     var hw0 = hwInfo(i, j), m0 = metroInfo(i, j);
-    if (o.road === 'x') { var bJ = hash(bi, 0, 98) < 0.2, bI = hash(0, bj, 98) < 0.2; o.sig = { n: (bJ || bI) ? 2 : 1, ph: hash(bi, bj, 109) * 24 }; }
+    if (o.road === 'x') {                                      // lights only where four roads meet; a three-way, a bend or a dead end needs none
+      var bJ = hash(bi, 0, 98) < 0.2, bI = hash(0, bj, 98) < 0.2, ich = ichgKind(bi, bj);
+      if ((armRoad(bi * P, bj * P - 5) && armRoad(bi * P, bj * P + 5) && armRoad(bi * P - 5, bj * P) && armRoad(bi * P + 5, bj * P)) || ich === 'diamond') o.sig = { n: (bJ || bI || ich) ? 2 : 1, cx: li, cy: lj };
+    }
     else if (!hw0 && !m0) {                                  // a quiet waterfront: the road gives way to a promenade or a beach
       var ss = streetBlocks(i, j), w0 = ss[0].t === 'water', w1 = ss[1].t === 'water';
       if (w0 !== w1) {
         var sk = hash(li < 2 ? bi : bj, li < 2 ? bj : bi, li < 2 ? 103 : 104), kd = li < 2 ? 'j' : 'i', wlow = w0, edge = li < 2 ? (wlow ? li === 0 : li === 1) : (wlow ? lj === 0 : lj === 1);
-        if (sk < 0.3) return { g: 'quay', walk: { kind: kd, side: li < 2 ? li : lj, c: 0.5, dens: 0.9 }, trees: hash(i, j, 110) < 0.3 ? [[0.5, 0.5]] : null, shore: edge ? (kd === 'j' ? (wlow ? 'W' : 'E') : (wlow ? 'N' : 'S')) : null, lampy: true };
+        if (sk < 0.3) var dd = hash(i, j, 113); return { g: 'quay', walk: { kind: kd, side: li < 2 ? li : lj, c: 0.5, dens: 0.9 }, deco: dd < 0.22 ? 'bench' : dd < 0.4 ? 'planter' : null, uv: Math.floor(hash(i, j, 114) * 3), rot: kd === 'j', promen: true, trees: hash(i, j, 110) < 0.3 ? [[0.5, 0.5]] : null, shore: edge ? (kd === 'j' ? (wlow ? 'W' : 'E') : (wlow ? 'N' : 'S')) : null, lampy: true };
         if (sk < 0.55) { var bu = hash(i, j, 111); return { g: 'sand', deco: bu < 0.12 ? 'umbrella' : bu < 0.2 ? 'lounger' : null, uv: Math.floor(hash(i, j, 112) * 3), rot: li < 2 }; }
       }
     }
