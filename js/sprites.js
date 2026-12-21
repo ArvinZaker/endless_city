@@ -394,7 +394,7 @@ function rampPoint(a, b, t) {
   return [cx + 0.5 * Math.cos(a0 + d * t), cy + 0.5 * Math.sin(a0 + d * t)];
 }
 function drawRamps(g, ox, oy, Pt, pieces) {
-  var th = 3;
+  var th = 4;
   pieces.forEach(function (rp) {
     var pts = rp.pts, n = pts.length, k, L = [], Rr = [];
     if (n < 2) return;
@@ -403,13 +403,26 @@ function drawRamps(g, ox, oy, Pt, pieces) {
       var W2 = (pts[k][3] != null ? pts[k][3] : rp.w) / 2; L.push([pts[k][0] + nx * W2, pts[k][1] + ny * W2]); Rr.push([pts[k][0] - nx * W2, pts[k][1] - ny * W2]);
     }
     function P3(c, h) { return Pt(c[0], c[1], h); }
-    for (k = 0; k < n; k += 5) { var h = pts[k][2]; if (h > 10 && k > 0 && k < n - 1) box(g, ox, oy, pts[k][0] - 0.05, pts[k][0] + 0.05, pts[k][1] - 0.05, pts[k][1] + 0.05, 0, h - th, PIL, { noTop: true, nostroke: true }); }
+    for (k = 0; k < n; k += 8) {                                   // pier bents: a column under the centre line with a cross-head, like the viaduct
+      var h = pts[k][2], wk = (pts[k][3] != null ? pts[k][3] : rp.w);
+      if (h > 12 && k > 0 && k < n - 1 && wk > 0.2) { box(g, ox, oy, pts[k][0] - 0.07, pts[k][0] + 0.07, pts[k][1] - 0.07, pts[k][1] + 0.07, 0, h - th - FH * 0.4, PIL, { noTop: true, nostroke: true }); box(g, ox, oy, pts[k][0] - 0.16, pts[k][0] + 0.16, pts[k][1] - 0.16, pts[k][1] + 0.16, h - th - FH * 0.4, h - th, PIL, { nostroke: true }); }
+    }
     for (k = 0; k < n - 1; k++) {
       var A = pts[k], B = pts[k + 1];
       poly(g, [P3(L[k], A[2] - th), P3(L[k + 1], B[2] - th), P3(L[k + 1], B[2]), P3(L[k], A[2])], BR_DECK.right, true);
       poly(g, [P3(Rr[k], A[2] - th), P3(Rr[k + 1], B[2] - th), P3(Rr[k + 1], B[2]), P3(Rr[k], A[2])], BR_DECK.left, true);
     }
     for (k = 0; k < n - 1; k++) poly(g, [P3(L[k], pts[k][2]), P3(L[k + 1], pts[k + 1][2]), P3(Rr[k + 1], pts[k + 1][2]), P3(Rr[k], pts[k][2])], '#34241a', true);
+    var PB = FH * 0.5;                                              // low concrete parapets along both edges; they fade out where the ramp thins into the lane
+    [L, Rr].forEach(function (E, side) {
+      for (k = 0; k < n - 1; k++) {
+        if ((pts[k][3] != null ? pts[k][3] : rp.w) < 0.18) continue;
+        var A = pts[k], B = pts[k + 1];
+        poly(g, [P3(E[k], A[2] + PB), P3(E[k + 1], B[2] + PB), P3(E[k + 1], B[2]), P3(E[k], A[2])], side ? '#8a6a4c' : '#54402c', true);
+        var dxk = (E[k + 1][0] - E[k][0]), dyk = (E[k + 1][1] - E[k][1]), l2 = Math.hypot(dxk, dyk) || 1, ex = -dyk / l2 * 0.05 * (side ? -1 : 1), ey = dxk / l2 * 0.05 * (side ? -1 : 1);
+        poly(g, [P3(E[k], A[2] + PB), P3(E[k + 1], B[2] + PB), P3([E[k + 1][0] + ex, E[k + 1][1] + ey], B[2] + PB), P3([E[k][0] + ex, E[k][1] + ey], A[2] + PB)], '#c9a67c', true);
+      }
+    });
     g.lineWidth = 1; [L, Rr].forEach(function (E) { g.strokeStyle = 'rgba(255,214,160,.6)'; g.beginPath(); E.forEach(function (q, m) { var pp = P3(q, pts[m][2]); m ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1]); }); g.stroke(); });
     g.strokeStyle = 'rgba(240,170,80,.55)'; g.setLineDash([3, 3]); g.beginPath(); pts.forEach(function (q, m) { var pp = Pt(q[0], q[1], q[2]); m ? g.lineTo(pp[0], pp[1]) : g.moveTo(pp[0], pp[1]); }); g.stroke(); g.setLineDash([]);
   });

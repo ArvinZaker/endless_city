@@ -17,6 +17,7 @@ function vehOf(lane, n, d) {
   ci = Math.floor(c * 3); return { t: 'semi', len: 1.05, col: TRUCKC[ci], cab: CABC[cb], k: 'semi' + ci + '_' + cb };
 }
 function emitCars(i, j, info, px, py, t) {
+  if (info.cul) { emitCulCars(i, j, info, px, py, t); return; }
   if (reduce || !CFG.traffic || info.ramp || info.cds || !(info.major || (info.minor && !info.alley))) return;
   var kinds = info.road === 'x' ? ['j', 'i'] : [info.road], occ = info.major ? 0.62 : 0.2;
   for (var kk = 0; kk < kinds.length; kk++) {
@@ -121,6 +122,38 @@ function emitRampCars(i, j, info, px, py, t) {
       var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); }), lx = r[0] - i, ly = r[1] - j;
       emitActor(A, px + (lx - ly) * TW / 2, py + (lx + ly) * TH / 2 - r[2], 1);
     }
+  }
+}
+/* A dead-end street: cars drive in along one lane, round the turning circle and back out along the other, so none vanishes at the end.
+   The path is drawn from the street's own numbers (side, length, column), and a car's place on it is a pure function of time like every other car. */
+var culCache = new Map();
+function culPath(cu) {
+  var key = cu.bi + ',' + cu.bj, pa = culCache.get(key); if (pa) return pa;
+  var Tc = function (x, y) { return cu.side === 0 ? [x, y] : cu.side === 1 ? [x, 8 - y] : cu.side === 2 ? [y, x] : [8 - y, x]; };
+  var U = cu.kc + 0.5, vc = cu.len + 1.5, o = 0.2, Rm = 0.9, v1 = vc - Math.sqrt(Rm * Rm - o * o), pts = [], k;
+  for (k = 0; k <= 8; k++) pts.push([U + o, v1 * k / 8]);
+  var a0 = Math.atan2(v1 - vc, o), a1 = Math.atan2(v1 - vc, -o) + 2 * Math.PI;
+  for (k = 1; k < 30; k++) { var an = a0 + (a1 - a0) * k / 30; pts.push([U + Math.cos(an) * Rm, vc + Math.sin(an) * Rm]); }
+  for (k = 0; k <= 8; k++) pts.push([U - o, v1 * (1 - k / 8)]);
+  for (var it = 0; it < 2; it++) {                                   // round off the corners where the lane meets the circle
+    var q = [pts[0]]; for (k = 0; k < pts.length - 1; k++) { var A = pts[k], B = pts[k + 1]; q.push([A[0] * 0.75 + B[0] * 0.25, A[1] * 0.75 + B[1] * 0.25], [A[0] * 0.25 + B[0] * 0.75, A[1] * 0.25 + B[1] * 0.75]); }
+    q.push(pts[pts.length - 1]); pts = q;
+  }
+  var g = pts.map(function (p) { var w = Tc(p[0], p[1]); return [cu.bi * P + 2 + w[0], cu.bj * P + 2 + w[1], 0]; }), L = 0;
+  for (k = 1; k < g.length; k++) L += Math.hypot(g[k][0] - g[k - 1][0], g[k][1] - g[k - 1][1]);
+  pa = { pts: g, len: L, fwd: 1 }; if (culCache.size > 500) culCache.clear(); culCache.set(key, pa); return pa;
+}
+function emitCulCars(i, j, info, px, py, t) {
+  if (reduce || !CFG.traffic) return;
+  var path = culPath(info.cul), gap = 3.2, nc = Math.floor(path.len / gap), pid = info.cul.bi * 131 + info.cul.bj * 17;
+  for (var c = 0; c < nc; c++) {
+    if (hash(pid, c, 303) > 0.5) continue;
+    var s = (c * gap + t * 0.8) % path.len, r = rampPos(path, s);
+    if (Math.floor(r[0]) !== i || Math.floor(r[1]) !== j) continue;
+    var v = vehOf(pid, c, 0.3); if (v.len > 0.4) v = vehOf(pid + 7, c, 0.3);
+    var kind = Math.abs(r[3]) > Math.abs(r[4]) ? 'i' : 'j', dir = (kind === 'i' ? r[3] : r[4]) >= 0 ? 1 : -1;
+    var A = actorSprite('v|' + v.k + kind + dir, 64, 80, 32, 68, function (g) { drawVehicle(g, v, kind, 32, 52, dir); }), lx = r[0] - i, ly = r[1] - j;
+    emitActor(A, px + (lx - ly) * TW / 2, py + (lx + ly) * TH / 2, 1);
   }
 }
 function emitHwCars(i, j, info, px, py, t) {                       // traffic on the expressway: on a viaduct, or down in a trench

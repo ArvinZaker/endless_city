@@ -34,7 +34,11 @@ Zooming never redraws anything. Sprite detail follows the zoom level in steps an
 
 ## Streets that end
 
-Some blocks hold a cul-de-sac: a short street off an avenue ending in a turning circle with a tree in the middle, and houses all round it. A street that runs into open water never stops at a bare kerb: its last cells turn into a seawalk with benches and planters, or a small beach.
+Some blocks hold a cul-de-sac: a short street off an avenue ending in a turning circle with a tree in the middle, and houses all round it. A street that runs into open water never stops at a bare kerb: where it ends at a crossing on the shore, the crossing turns into a seawalk with benches and planters, or a small beach. Cars on a cul-de-sac drive in along one lane, round the turning circle and out along the other.
+
+## Longer blocks
+
+Now and then an avenue dissolves between two blocks of ordinary land and the two become one block, 18 by 8 cells or 8 by 18, cut by its own one-cell streets. Only every second avenue can dissolve, so a block never merges twice. An avenue that carries a highway, a metro line, a boulevard or a subway never dissolves, and neither does one next to a highway or metro crossing. Where the cross avenue has dissolved on both sides, the crossing is plain avenue.
 
 ## The towers
 
@@ -54,7 +58,7 @@ A few avenues carry an expressway. Rules we settled on:
 - **Raised or sunken.** Some are viaducts on piers. Others are cut-and-cover trenches like the expressways of American cities, with a retaining wall and a fence along the rim. A sunken run never crosses another highway.
 - **They end gracefully.** Every run needs at least three dry blocks, and its deck eases down to street level over about seven cells, so it simply becomes an avenue again. It never stops in mid-air.
 - **Buffers.** Beside a highway there is a service road, then a green verge, then low sheds, supermarkets and car parks. Nobody puts a tower next to a motorway.
-- **Interchanges are rare and spaced out.** A diamond (the simple kind, with an avenue) appears at most every third crossing. Each ramp is drawn the way a driver meets it: it climbs in the verge, slides in beside the deck, runs along the outer lane as a parallel acceleration lane (the deck's edge barrier opens along it), and tapers away into that lane. Off-ramps are the same shape travelled the other way. Cars carry on along the lane. Traffic lights sit where the ramps meet the avenue. Where two highways cross there is a cloverleaf: a loop in each quarter and a direct ramp for right turns, one highway lifted above the other.
+- **Interchanges are rare and spaced out.** A diamond (the simple kind, with an avenue) appears at most every third crossing. Each ramp is drawn the way a driver meets it: it climbs in the verge over about 3 cells, slides in beside the deck, runs along the outer lane as a parallel acceleration lane (the deck's edge barrier opens along it), and tapers away into that lane, about 12 cells in all. A ramp is a one-lane deck with low concrete parapets on both edges and pier bents with cross-heads under it, like the viaduct. Off-ramps are the same shape travelled the other way. Cars carry on along the lane. Traffic lights sit where the ramps meet the avenue. Where two highways cross there is a cloverleaf: a loop in each quarter and a direct ramp for right turns, one highway lifted above the other.
 
 ## The metro
 
@@ -116,7 +120,6 @@ The button in the top bar opens them. They are remembered in the browser.
 
 ## What is not done
 
-- Blocks are all the same size. Avenues sit on a fixed grid of 10 cells, and highways, bridges and the metro all depend on that. Inside a block, parcels can be long thin strips, but the blocks themselves do not vary in shape yet.
+- Block size is 8 or 18 cells and only along one axis at a time; avenue spacing is still a fixed 10-cell grid, so a block is never 18 by 18 and the long blocks never touch a highway, metro or boulevard.
 - Cars follow the car ahead only when queuing at a light; there is no overtaking, no turning and no accidents.
-- Cars on a dead-end street vanish at its end instead of turning round.
 - Birds are drawn on a flat overlay (a few small flapping silhouettes), not as models. three.js is in the repo for offline renders of 3D models into pictures; this city draws its own sprites with WebGL2, so it does not use it at runtime.

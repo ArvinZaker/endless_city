@@ -89,11 +89,11 @@ document.getElementById('import').addEventListener('click', function () { fileEl
 fileEl.addEventListener('change', function () {
   var f = fileEl.files[0]; if (!f) return;
   var rd = new FileReader(); rd.onload = function () {
-    try { var d = JSON.parse(rd.result); if (d && Array.isArray(d.edits)) { if (d.seed !== SEED) { SEED = d.seed % 100000; try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {} bfCache.clear(); blCache.clear(); mjCache.clear(); runCache.clear(); } edits = d.edits; saveEdits(); rebuildOverrides(); msg.textContent = 'Imported ' + edits.length + ' changes.'; } else msg.textContent = 'That file is not a city export.'; } catch (e) { msg.textContent = 'That file is not a city export.'; }
+    try { var d = JSON.parse(rd.result); if (d && Array.isArray(d.edits)) { if (d.seed !== SEED) { SEED = d.seed % 100000; try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {} bfCache.clear(); blCache.clear(); mgCache.clear(); mjCache.clear(); runCache.clear(); } edits = d.edits; saveEdits(); rebuildOverrides(); msg.textContent = 'Imported ' + edits.length + ' changes.'; } else msg.textContent = 'That file is not a city export.'; } catch (e) { msg.textContent = 'That file is not a city export.'; }
   }; rd.readAsText(f); fileEl.value = '';
 });
 document.getElementById('new').addEventListener('click', function () {
-  SEED = 1 + Math.floor(Math.random() * 99998); bfCache.clear(); blCache.clear(); mjCache.clear(); runCache.clear(); loadEdits(); rebuildOverrides();
+  SEED = 1 + Math.floor(Math.random() * 99998); bfCache.clear(); blCache.clear(); mgCache.clear(); mjCache.clear(); runCache.clear(); loadEdits(); rebuildOverrides();
   camX = -W * 0.05; camY = -H * 0.1; vx = vy = 0;
   try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {}
 });
