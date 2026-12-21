@@ -41,16 +41,18 @@ function catmull(c, step) {                                    // a smooth line 
 function line(a, b, step) { var n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (step || 0.5))), o = []; for (var k = 0; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); return o; }
 function bezier(p0, p1, p2, p3, n) { var o = []; for (var k = 0; k <= n; k++) { var t = k / n, u = 1 - t; o.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]); } return o; }
 /* a highway or ramp humps up wherever it crosses water, so it stands on a bridge */
-var HWB = 17;
+var HWB = 46, HWRUN = 24;                                       // high enough for the tallest funnel, climbing over 24 cells
 function waterLift(x, y) {
   var i = Math.floor(x), j = Math.floor(y);
   return memo(WC.wl, ck(i, j), function () {
     if (isWater(i, j)) return HWB;
-    for (var d = 1; d <= 9; d++) if (isWater(i + d, j) || isWater(i - d, j) || isWater(i, j + d) || isWater(i, j - d)) return HWB * smooth(clamp((10 - d) / 9, 0, 1));
+    for (var d = 1; d <= HWRUN; d++) if (isWater(i + d, j) || isWater(i - d, j) || isWater(i, j + d) || isWater(i, j - d)) return HWB * smooth(clamp((HWRUN + 1 - d) / HWRUN, 0, 1));
     return 0;
   });
 }
-function overWater(zfn) { return function (f, p) { return Math.max(zfn(f, p), waterLift(p[0], p[1])); }; }
+function overWater(zfn) { return function (f, p) { return zfn(f, p) + waterLift(p[0], p[1]); }; }
+/* a slip ramp comes down to street level at its street end, whatever the highway does */
+function slipZ(on) { return function (f, p) { return waterLift(p[0], p[1]) * smooth(clamp((on ? f : 1 - f) * 1.6, 0, 1)); }; }
 function withZ(xy, zfn) { var L = 0, d = [0], k; for (k = 1; k < xy.length; k++) { L += Math.hypot(xy[k][0] - xy[k - 1][0], xy[k][1] - xy[k - 1][1]); d.push(L); } return xy.map(function (p, n) { return [p[0], p[1], zfn(d[n] / (L || 1), p)]; }); }
 function rise(a, b, f0, f1) { return function (f) { return a + (b - a) * smooth(clamp((f - (f0 || 0)) / ((f1 || 1) - (f0 || 0)), 0, 1)); }; }
 
@@ -70,16 +72,12 @@ function cityLane(n, m, d, lane) {
     var xy = line([A[0] + D[0] + R[0] * off, A[1] + D[1] + R[1] * off], [B[0] - D[0] + R[0] * off, B[1] - D[1] + R[1] * off], 0.6);
     var span = Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]);
     xy = bendPoints(d % 2 ? 'v' : 'h', d === 2 ? t[0] : n, d === 3 ? t[1] : m, xy);
-    var pts = xy.map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : e === 3 ? bridgeZ(p[0], p[1]) : 0]; });
+    var pts = xy.map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : 0]; });
     var p = new Path(id, pts, { v: 0.95 + 0.25 * hash(n + d, m, 44), sig: sigOf(t[0], t[1], d), next: function () { return exits(t[0], t[1], d, lane, offs.length, pts[pts.length - 1]); } });
     return p;
   });
 }
 function overZ(u, span) { return OVH * smooth(clamp((6.8 - Math.abs(u - span / 2)) / 3.4, 0, 1)); }
-function bridgeZ(x, y) {                                       // a river bridge humps up from each bank
-  var d = 0; while (d < 4 && riverAt(Math.floor(x) - d, Math.floor(y)) && riverAt(Math.floor(x) + d, Math.floor(y))) d++;
-  return Math.min(11, d * 4);
-}
 /* everything a car arriving at node (n,m) heading d may do next, as short turning paths through the junction */
 function exits(n, m, d, lane, nl, from) {
   function collect(strict) {
@@ -142,7 +140,7 @@ function offRamp(o, k, l, f) {
   var id = 'so' + o + k + ',' + l + ',' + f;
   return path(id, function () {
     var xy = slipXY(o, k, l, f, false), n = slipNode(o, k, l, f), d = carriage(o, k, l, f).d;
-    return new Path(id, withZ(xy, function () { return 0; }), { v: 1.4, sig: sigOf(n[0], n[1], d), next: function () { return exits(n[0], n[1], d, 1, 2, [xy[xy.length - 1][0], xy[xy.length - 1][1], 0]); } });
+    return new Path(id, withZ(xy, slipZ(false)), { v: 1.4, sig: sigOf(n[0], n[1], d), next: function () { return exits(n[0], n[1], d, 1, 2, [xy[xy.length - 1][0], xy[xy.length - 1][1], 0]); } });
   });
 }
 function onRamp(n, m, d) {                                     // the on-ramp leaving node (n,m) in direction d, if there is one
@@ -153,7 +151,7 @@ function onRamp(n, m, d) {                                     // the on-ramp le
   else if (mod(n, 7) === 3 && d === 2 && mod(m, 9) === 8) { o = 'h'; k = Math.floor(n / 7); l = Math.floor(m / 9) + 1; f = 1; }
   if (!o || !hasSlip(o, k, l, f)) return null;
   var id = 'si' + o + k + ',' + l + ',' + f;
-  return path(id, function () { return new Path(id, withZ(slipXY(o, k, l, f, true), function () { return 0; }), { v: 1.6, hw: true, next: function () { return [segPath(o, k, l, f, 1, 2)]; } }); });
+  return path(id, function () { return new Path(id, withZ(slipXY(o, k, l, f, true), slipZ(true)), { v: 1.6, hw: true, next: function () { return [segPath(o, k, l, f, 1, 2)]; } }); });
 }
 function leaving(k, l, arm, lane) {                            // the segment that carries traffic away from junction (k,l) along this arm
   if (arm === 0) return segPath('h', k, l, 0, lane, 0);
@@ -273,6 +271,7 @@ function ribSet(id, make) {
     for (var k = 0; k < P0.length - 1; k++) {
       var a = P0[k], b = P0[k + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
       var wet = isWater(Math.floor(mx), Math.floor(my)), high = a[2] > 1.2 || b[2] > 1.2 || wet;
+      if (wet && r.cls === 'city') continue;                        // that stretch is in the tunnel
       var pc = { a: a, b: b, w: r.w, cls: r.cls, wet: wet, n: k, id: id + ':' + ri, z: (a[2] + b[2]) / 2, over: r.over };
       if (high) add(s.e, ck(Math.floor(mx), Math.floor(my)), pc);
       else {
@@ -289,20 +288,9 @@ function edgeRibs(axis, n, m) {
   return ribSet('e' + axis + n + ',' + m, function () {
     var d = axis === 'h' ? 0 : 1, e = axis === 'h' ? edgeH(n, m) : edgeV(n, m), A = nodeXY(n, m), t = nbr(n, m, d), B = nodeXY(t[0], t[1]), D = DIR[d];
     var span = Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]);
-    var wetA = e === 3 && riverAt(A[0], A[1]) ? 0 : 1, wetB = e === 3 && riverAt(B[0], B[1]) ? 0 : 1;   // the deck runs on over a junction in the water
-    var xy = line([A[0] + D[0] * wetA, A[1] + D[1] * wetA], [B[0] - D[0] * wetB, B[1] - D[1] * wetB], 0.5);
-    var pts = bendPoints(axis, n, m, xy).map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : e === 3 ? bridgeZ(p[0], p[1]) : 0]; });
+    var xy = line([A[0] + D[0], A[1] + D[1]], [B[0] - D[0], B[1] - D[1]], 0.5);
+    var pts = bendPoints(axis, n, m, xy).map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : 0]; });
     return [{ pts: pts, w: edgeArt(n, m, d) ? 1.86 : curveOf(axis, n, m) ? 0.92 : 1.3, cls: 'city', over: e }];
-  });
-}
-function culRibs(n, m) {
-  return ribSet('d' + n + ',' + m, function () {
-    var r = [];
-    culsOf(n, m).forEach(function (c) {
-      r.push({ pts: c.stem.map(function (p) { return [p[0], p[1], 0]; }), w: 0.92, cls: 'city' });
-      r.push({ pts: [[c.end[0], c.end[1], 0], [c.end[0], c.end[1], 0]], w: 2.2, cls: 'bulb' });
-    });
-    return r;
   });
 }
 function segRibs(o, k, l) {
@@ -312,7 +300,7 @@ function segRibs(o, k, l) {
     [0, 1].forEach(function (f) {
       var C = carriage(o, k, l, f);
       r.push({ pts: withZ(line(C.P(ZR, 0.7), C.P(HS - ZR, 0.7), 0.5), zero), w: 1.12, cls: 'hw' });
-      if (hasSlip(o, k, l, f)) r.push({ pts: withZ(slipXY(o, k, l, f, false), zero), w: 0.62, cls: 'ramp' }, { pts: withZ(slipXY(o, k, l, f, true), zero), w: 0.62, cls: 'ramp' });
+      if (hasSlip(o, k, l, f)) r.push({ pts: withZ(slipXY(o, k, l, f, false), slipZ(false)), w: 0.62, cls: 'ramp' }, { pts: withZ(slipXY(o, k, l, f, true), slipZ(true)), w: 0.62, cls: 'ramp' });
     });
     return r;
   });
@@ -326,9 +314,11 @@ function ribbonsAt(i, j) {
   if (Math.abs(x - hx(k)) < 11) take(segRibs('v', k, lf));
   if (Math.abs(y - hy(l)) < 11) take(segRibs('h', kf, l));
   var rc = roadCell(i, j);
-  if (rc.node && isWater(i, j)) { if (rc.node.arms[0] === 3) take(edgeRibs('h', rc.node.n, rc.node.m)); if (rc.node.arms[2] === 3) take(edgeRibs('h', rc.node.n - 1, rc.node.m)); }
   var bn = xIdx(i), bm = yIdx(j);
-  [[bn, bm], [bn - 1, bm], [bn, bm - 1], [bn - 1, bm - 1]].forEach(function (b) { if (culsOf(b[0], b[1]).length) take(culRibs(b[0], b[1])); });
+  [[bn, bm], [bn - 1, bm], [bn, bm - 1], [bn - 1, bm - 1]].forEach(function (b) {
+    if (zoneAt((XL(b[0]) + XL(b[0] + 1)) / 2, (YL(b[1]) + YL(b[1] + 1)) / 2) !== 'suburb') return;
+    var B = blockLayout(b[0], b[1]); if (B.ribs && B.ribs.length) take(ribSet('d' + b[0] + ',' + b[1], function () { return B.ribs; }));
+  });
   curvesNear(i, j).forEach(function (q) { take(edgeRibs(q[0], q[1], q[2])); });
   if (rc.v > 1 || rc.v === 1 && isWater(i, j)) take(edgeRibs('v', rc.lineX, yIdx(j)));
   if (rc.h > 1 || rc.h === 1 && isWater(i, j)) take(edgeRibs('h', xIdx(i), rc.lineY));

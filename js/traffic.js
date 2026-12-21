@@ -129,6 +129,7 @@ function emitCars(view, items) {
   for (var k = 0; k < CARS.length; k++) {
     var c = CARS[k], q = c.p.at(c.s), x = q[0], y = q[1], z = q[2];
     if (x < view.imin - 1 || x > view.imax + 1 || y < view.jmin - 1 || y > view.jmax + 1) continue;
+    if (!c.p.hw && z <= 1.2 && isWater(Math.floor(x), Math.floor(y))) continue;   // in the tunnel under the river
     var h = mod(Math.round(Math.atan2(q[4], q[3]) / 6.2832 * 32), 32), high = z > 1.2 || isWater(Math.floor(x), Math.floor(y));
     items.push([Math.floor(x + 0.3) + Math.floor(y + 0.3) + (high ? 0.99 + z / 200 : 0.9) + (x + y) * 1e-5, vehicleSprite(c.veh, h), (x - y) * TW / 2, (x + y) * TH / 2 - z]);
   }

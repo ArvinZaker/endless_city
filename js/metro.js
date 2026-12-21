@@ -24,7 +24,14 @@ function metroZ(ax, n, s) {                                   // deck height at 
   var c = Math.floor(s), d = 8;
   if (under(ax, n, c)) return -1;
   for (var q = 1; q < 8; q++) if ((under(ax, n, c - q) && onField(ax, n, c - q)) || (under(ax, n, c + q) && onField(ax, n, c + q))) { d = q; break; }
-  return MZ[ax] * clamp(d / 8, 0.04, 1);
+  return MZ[ax] * clamp(d / 8, 0.04, 1) + metroLift(ax, n, s);
+}
+function metroLift(ax, n, s) {
+  var J = ax === 'j', c = J ? XL(n) : YL(n), at = Math.round((s - (J ? HOY : HOX)) / HS), hwAt = J ? hy(at) : hx(at);
+  var near = hwArms(J ? Math.round((c - HOX) / HS) : at, J ? at : Math.round((c - HOY) / HS)).some(Boolean) ? Math.abs(s - hwAt) : 99;
+  if (J) near = Math.min(near, railDist(s));
+  if (near >= 16) return 0;
+  return waterLift(J ? c : s, J ? (near === Math.abs(s - hwAt) ? hwAt : s) : c) * smooth(clamp((16 - near) / 9, 0, 1));
 }
 function stationAt(s) { var u = mod(s, STEP_ST); return u >= 13 && u < 19; }
 function stationBuilt(ax, n, s) {                            // a station is only built where there are buildings round it
@@ -57,7 +64,7 @@ function drawMetro(g, ox, oy, Pt, mt, i, j) {
     function P3(c, u, z) { return J ? Pt(c, u, z) : Pt(u, c, z); }                  // c across the line (0 = its centre), u along the cell
     function B(c0, c1, u0, u1, y0, y1, col, o) { if (J) box(g, ox, oy, c0, c1, u0, u1, y0, y1, col, o || NS); else box(g, ox, oy, u0, u1, c0, c1, y0, y1, col, o || NS); }
     var portal = under(ax, n, s - 1) || under(ax, n, s + 1);
-    if (mod(s, 3) === 1 && zm > 14) B(-0.09, 0.09, 0.4, 0.6, 0, zm - 7, PIL, { noTop: true, nostroke: true });
+    if (mod(s, 3) === 1 && zm > 14 && !laneAt(J ? i : s + 0.5, J ? s + 0.5 : j, 0.5)) B(-0.09, 0.09, 0.4, 0.6, 0, zm - 7, PIL, { noTop: true, nostroke: true });
     var st = stationAt(s) && hasStation(ax, n, s);
     if (st) {                                                                        // side platforms, a canopy over the far one, glass on the near one
       B(-0.98, -0.45, 0, 1, zm - 4, zm, CAN); B(0.45, 0.8, 0, 1, zm - 4, zm, CAN);

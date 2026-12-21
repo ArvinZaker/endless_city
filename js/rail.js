@@ -8,16 +8,33 @@ function railDist(j) {                                        // cells to the ne
   for (var q = l - 1; q <= l + 2; q++) if (mod(q, 2) === 1) best = Math.min(best, Math.abs(j - (hy(q) + 20)));
   return best;
 }
-var RAILH = 22;
-function railHidden(x, y) { return mountH(Math.floor(x), Math.floor(y)) > 2 || inAirport(x, y, 1); }    // the line is in a tunnel here
-function railObstacle(c, m) {                                 // something at cell c that the line has to bridge
+var RAILH = 22, RAILSEA = 46;
+function railTall(i, j) {                                     // rock too high to pass over or cut through
+  var h = mountH(i, j), m = h > 6 ? yLineAt(j) : null;
+  return h > 6 && (m === null || h * FH > railZ(i + 0.5, m) + 10);
+}
+function railHidden(x, y) {                                    // tunnel only under the airfield, or through a hill at least five cells long
+  if (inAirport(x, y, 1)) return true;
+  var i = Math.floor(x), j = Math.floor(y), n = 1;
+  if (!railTall(i, j)) return false;
+  while (n < 5 && railTall(i - n, j)) n++;
+  for (var q = 1; n < 5 && railTall(i + q, j); q++) n++;
+  return n >= 5;
+}
+function railObstacle(c, m) {                                 // how high the line has to be to clear what is at cell c
   var y = YL(m), n = xLineAt(c), k = Math.round((c + 0.5 - HOX) / HS), l = Math.floor((y - HOY) / HS);
-  return isWater(c, y) || isWater(c, y - 1) || (Math.abs(c + 0.5 - hx(k)) < 6 && hwV(k, l)) || (n !== null && artX(n) && degree(n, m) > 0);
+  if (Math.abs(c + 0.5 - hx(k)) < 6 && hwV(k, l)) return RAILH + waterLift(c, y);
+  if (isWater(c, y) || isWater(c, y - 1)) return RAILSEA;
+  return n !== null && artX(n) && degree(n, m) > 0 ? RAILH : 0;
 }
 function railTop(c, m) {                                      // height of the track in the middle of cell c
   return memo(WC.rz, m * 100003 + c, function () {
-    for (var d = 0; d < 9; d++) if (railObstacle(c - d, m) || railObstacle(c + d, m)) return RAILH * clamp((9 - d) / 7, 0, 1);
-    return 0;
+    var z = 0;
+    for (var d = 0; d < 18; d++) {
+      var h = Math.max(railObstacle(c - d, m), d ? railObstacle(c + d, m) : 0), run = h > RAILH ? 16 : 7;
+      z = Math.max(z, h * clamp((run + 2 - d) / run, 0, 1));
+    }
+    return z;
   });
 }
 function railZ(x, m) { var u = x - 0.5, c = Math.floor(u), a = railTop(c, m); return a + (railTop(c + 1, m) - a) * (u - c); }
@@ -37,11 +54,13 @@ function railCell(i, j) {
 }
 function drawRailDeck(g, ox, oy, Pt, d, i, j) {
   var z0 = d.z0, z1 = d.z1, mid = (z0 + z1) / 2, k = Math.round((i + 0.5 - HOX) / HS);
-  if (mod(i, 3) === 0 && mid > 9 && xLineAt(i) === null && Math.abs(i + 0.5 - hx(k)) > 3) box(g, ox, oy, 0.4, 0.6, 0.3, 0.7, 0, mid - 6, PIL, { noTop: true, nostroke: true });
+  if (mod(i, 3) === 0 && mid > 9 && xLineAt(i) === null && Math.abs(i + 0.5 - hx(k)) > 3 && !laneAt(i + 0.5, j + 0.5, 1)) box(g, ox, oy, 0.4, 0.6, 0.3, 0.7, 0, mid - 6, PIL, { noTop: true, nostroke: true });
   poly(g, [Pt(0, 0.92, z0 - 6), Pt(1, 0.92, z1 - 6), Pt(1, 0.92, z1), Pt(0, 0.92, z0)], DECK.left, true);
   poly(g, [Pt(0, 0.08, z0), Pt(1, 0.08, z1), Pt(1, 0.92, z1), Pt(0, 0.92, z0)], '#4a3222', true);
   for (var q = 0; q < 5; q++) { var a = 0.05 + q * 0.2, za = z0 + (z1 - z0) * a; poly(g, [Pt(a, 0.2, za), Pt(a + 0.08, 0.2, za), Pt(a + 0.08, 0.8, za), Pt(a, 0.8, za)], '#2c1c10'); }
   [0.33, 0.67].forEach(function (v) { seg3(g, Pt, [0, v, z0 + 0.5], [1, v, z1 + 0.5], 'rgba(235,205,160,.9)', 1.2); });
+  var hid = railHidden(i - 1, j) ? 0 : railHidden(i + 1, j) ? 0.8 : null;
+  if (hid !== null && mid > 1) { box(g, ox, oy, hid, hid + 0.2, 0.86, 1, 0, mid + 34, STONE_); box(g, ox, oy, hid, hid + 0.2, 0, 0.14, 0, mid + 34, STONE_); box(g, ox, oy, hid, hid + 0.2, 0, 1, mid + 34, mid + 44, STONE_); }
   var edge = j === YL(d.m) ? 0.92 : 0.08;                     // a girder rail along the outer side of each track
   seg3(g, Pt, [0, edge, z0 + 5], [1, edge, z1 + 5], 'rgba(255,205,140,.8)', 1.2); seg3(g, Pt, [0.5, edge, mid], [0.5, edge, mid + 5], '#8a6a48', 1);
 }

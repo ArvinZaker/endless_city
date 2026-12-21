@@ -101,7 +101,7 @@ function yIdx(j) { return memo(WC.y, j, function () { var m = Math.floor((j - HO
 function xLineAt(i) { var n = xIdx(i + 1); return XL(n) - i === 1 || XL(n) === i ? n : null; }
 function yLineAt(j) { var m = yIdx(j + 1); return YL(m) - j === 1 || YL(m) === j ? m : null; }
 
-/* can a street run here? Bridges carry the main east-west avenues over rivers; nothing else touches water, sand, docks or mountains */
+/* can a street run here? Tunnels carry the main east-west avenues under rivers; nothing else touches water, sand, docks or mountains */
 function flat(x, y, bridge) {
   if (inAirport(x, y, 2)) return true;
   if (mountH(x, y) > 0) return false;
@@ -129,7 +129,7 @@ function rawH(n, m) {
     if (railLineM(m) || besideH(n, m)) return 0;
     if (inZone(x0, y, -2) || inZone(x1, y, -2) || inZone((x0 + x1) / 2, y, -2) || reserved(x0, y, x1, y)) return 0;
     var over = mod(n, 7) === 6 && hwV(k + 1, Math.floor((y - HOY) / HS));
-    if (over && !artY(m)) return 0;
+    if (over && (!artY(m) || waterLift(hx(k + 1), y) > 4)) return 0;
     var t = mod(m, 9), ring = (t === 2 || t === 6) && mod(n, 7) >= 1 && mod(n, 7) <= 4 && isAirportSq(k, Math.floor(m / 9));
     if (!ring && !artY(m) && mod(n + m, 2) === 0 && hash(n, m, 242) < 0.2 && !over) return 0;
     var wet = false;
@@ -144,7 +144,7 @@ function rawV(n, m) {
     if (besideV(n, m) || ((railLineM(m) || railLineM(m + 1)) && !artX(n))) return 0;      // only avenues cross the railway
     if (inZone(x, y0, -2) || inZone(x, y1, -2) || inZone(x, (y0 + y1) / 2, -2) || reserved(x, y0, x, y1)) return 0;
     var over = mod(m, 9) === 8 && hwH(Math.floor((x - HOX) / HS), l + 1);
-    if (over && !artX(n)) return 0;
+    if (over && (!artX(n) || waterLift(x, hy(l + 1)) > 4)) return 0;
     var t = mod(n, 7), ring = (t === 1 || t === 5) && mod(m, 9) >= 2 && mod(m, 9) <= 5 && isAirportSq(Math.floor(n / 7), Math.floor(m / 9));
     if (!ring && !artX(n) && mod(n + m, 2) === 1 && hash(n, m, 243) < 0.2 && !over) return 0;
     for (var y = y0 - 2; y <= y1 + 1; y++) for (var d = -1; d <= 0; d++) if (!flat(x + d, y, false)) return 0;
@@ -223,44 +223,16 @@ function stadiumBlock(n, m) {
   var a = Math.floor(n / 5), b = Math.floor(m / 5);
   return hash(a, b, 340) < 0.5 && mod(n, 5) === 1 + Math.floor(hash(a, b, 341) * 3) && mod(m, 5) === 1 + Math.floor(hash(a, b, 342) * 3);
 }
-/* the shops or church of a suburb block stand clear of every street and track, or are not built; houses keep a cell away */
-function clearShops(L) {
-  var used = [], k;
-  for (k = 0; k < L.W * L.H; k++) if (L.grid[k]) used.push([k % L.W, Math.floor(k / L.W)]);
-  var bad = used.some(function (c) { var i = L.i0 + c[0], j = L.j0 + c[1]; return besideTrack(i, j) || nearCurve(i, j).d <= 1.8 || isWater(i, j) || mountH(i, j) > 0 || !!coastBand(i, j); });
-  if (bad) { used.forEach(function (c) { delete L.grid[c[1] * L.W + c[0]]; }); return; }
-  used.forEach(function (c) {
-    for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
-      var x = c[0] + a, y = c[1] + b;
-      if (x >= 0 && y >= 0 && x < L.W && y < L.H && !L.grid[y * L.W + x]) L.grid[y * L.W + x] = { g: 'grass' };
-    }
-  });
-}
-/* cul-de-sacs: short closed lanes off the streets above and below a suburb block, each ending in a turning circle */
-function culsOf(n, m) {
-  return memo(WC.cd, n + ',' + m, function () {
-    var out = [];
-    if (!suburbBlock(n, m)) return out;
-    var x0 = XL(n), span = XL(n + 1) - x0, y0 = YL(m), y1 = YL(m + 1), len = Math.floor((y1 - y0) * 0.55);
-    [[m, 1, 0.3], [m + 1, -1, 0.7]].forEach(function (s, q) {
-      if (edgeH(n, s[0]) !== 1 || hash(n, m, 366 + q) < 0.2) return;
-      var u = Math.round(span * s[2]), c = curveOf('h', n, s[0]), x = x0 + u, y = (q ? y1 : y0) + (c ? bendAt(c, u, span) : 0), end = (q ? y1 : y0) + s[1] * len;
-      for (var t = 0; t <= len + 1; t++) for (var d = -2; d <= 1; d++) {
-        var i = x + d, j = Math.floor((q ? y1 : y0) + s[1] * t);
-        if (isWater(i, j) || mountH(i, j) > 0 || coastBand(i, j) || (t > 1 && besideTrack(i, j))) return;
-      }
-      out.push({ stem: line([x, y], [x, end], 0.5), end: [x, end] });
-    });
-    return out;
-  });
-}
+/* a block has a way in only if at least one of the four streets round it exists */
+function served(n, m) { return !!(edgeH(n, m) || edgeH(n, m + 1) || edgeV(n, m) || edgeV(n + 1, m)); }
 function blockLayout(n, m) {
   return memo(WC.blk, n + ',' + m, function () {
     var i0 = XL(n) + 1, i1 = XL(n + 1) - 1, j0 = YL(m) + 1, j1 = YL(m + 1) - 1, bw = i1 - i0, bh = j1 - j0;
     var grid = new Array(bw * bh), rng = mulberry(seedOf(n, m, 90)), L = { grid: grid, W: bw, H: bh, i0: i0, j0: j0 }, k;
     grid.W = bw;
     var zone = zoneAt(i0 + bw / 2, j0 + bh / 2), d = district(i0 + bw / 2, j0 + bh / 2), parcels = [], r = rng();
-    if (zone === 'suburb') { fillSuburb(grid, bw, bh, rng); clearShops(L); L.suburb = true; return L; }
+    if (!served(n, m)) { L.empty = true; return L; }
+    if (zone === 'suburb') { L.suburb = true; L.ribs = []; planSuburb(L, n, m, rng); return L; }
     if (zone === 'works') { fillWorks(grid, bw, bh, rng); return L; }
     if (stadiumBlock(n, m) && d < 0.8 && bw >= 7 && bh >= 7) { fillStadium(grid, { x: 0, y: 0, w: bw, h: bh }); return L; }
     var open = zone === 'down' ? 0.55 : 1;                     // downtown gives less room to parks and plazas
@@ -377,8 +349,9 @@ function curveOf(axis, n, m) {                                 // 0 for a straig
     if ((H ? edgeH(n, m) : edgeV(n, m)) !== 1 || !suburbBlock(n, m) || !suburbBlock(H ? n : n - 1, H ? m - 1 : m)) return 0;
     var x0 = XL(n), y0 = YL(m), x1 = H ? XL(n + 1) : x0, y1 = H ? y0 : YL(m + 1);
     for (var t = 0; t <= 1; t += 0.25) for (var d = -4; d <= 4; d += 4) { var x = Math.floor(x0 + (x1 - x0) * t + (H ? 0 : d)), y = Math.floor(y0 + (y1 - y0) * t + (H ? d : 0)); if (isWater(x, y) || mountH(x, y) > 0 || coastBand(x, y)) return 0; }
-    var u = hash(n, m, H ? 361 : 362), amp = (1.0 + hash(n, m, H ? 363 : 364) * 1.3) * (u < 0.5 ? 1 : -1);
-    return { a: amp, s: H && XL(n + 1) - XL(n) > 13 && hash(n, m, 365) < 0.3 };   // a double bend needs a long block
+    if (hash(n, m, H ? 368 : 369) > 0.4) return 0;
+    var u = hash(n, m, H ? 361 : 362), amp = (0.6 + hash(n, m, H ? 363 : 364) * 0.8) * (u < 0.5 ? 1 : -1);
+    return { a: amp, s: false };   // a double bend needs a long block
   });
 }
 function bendAt(c, u, span) {                                  // sideways shift u cells along a winding street: nothing at either crossing
@@ -406,28 +379,16 @@ function nearCurve(i, j) {                                     // the winding st
   curvesNear(i, j).forEach(function (e) {
     seek(curveLine(e[0], e[1], e[2]));
   });
-  culsOf(xIdx(i), yIdx(j)).forEach(function (c) {
-    seek(c.stem);
-    var d = Math.hypot(c.end[0] - x, c.end[1] - y) - 0.7;          // the turning circle is wider than the lane
-    if (d < best) { best = d; ang = Math.atan2(y - c.end[1], x - c.end[0]) + Math.PI / 2; }
-  });
   function seek(P) {
     for (var k = 0; k < P.length; k++) { var d = Math.hypot(P[k][0] - x, P[k][1] - y); if (d < best) { best = d; var a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
   }
   return { d: best, ang: ang };
 }
 function tiledRoad(i, j) { var r = roadCell(i, j); return !!(r.node || (r.v && !curveOf('v', r.lineX, yIdx(j))) || (r.h && !curveOf('h', xIdx(i), r.lineY))); }
-/* suburbs are worked out cell by cell: houses line whichever street is near and turn to face it, gardens and trees fill in behind */
+/* ground in the suburbs outside the planned blocks: greenery only, since nothing here has a driveway */
 function suburbCell(i, j, strip) {
-  var c = nearCurve(i, j), u = hash(i, j, 370), v = hash(i, j, 371), tv = Math.floor(v * 997) % 3;
-  if (strip || c.d < 1.1) return { g: 'grass' };
-  var byX = tiledRoad(i, j - 1) || tiledRoad(i, j + 1), byY = tiledRoad(i - 1, j) || tiledRoad(i + 1, j), front = byX || byY || c.d < 2.7;
-  if (front ? u < 0.62 : u < 0.13) {
-    var ang = byX ? 0 : byY ? Math.PI / 2 : c.d < 6 ? c.ang : v * Math.PI;
-    return { g: 'grass', house: { h: hash(i, j, 372) < 0.3 ? 2 : 1, roof: Math.floor(v * 977) % 5, wall: Math.floor(v * 983) % 5, ang: ang + (hash(i, j, 373) - 0.5) * (front ? 0.3 : 0.9), dx: (hash(i, j, 374) - 0.5) * 0.16, dy: (hash(i, j, 375) - 0.5) * 0.16, chim: v < 0.5, garage: front && hash(i, j, 376) < 0.45 } };
-  }
-  var w = hash(i, j, 377);
-  return w < 0.4 ? { g: 'grass', deco: 'tree', tv: tv } : w < 0.45 ? { g: 'grass', garden: 'pool' } : w < 0.5 ? { g: 'grass', garden: 'shed' } : w < 0.6 ? { g: 'grass', deco: 'flowers', uv: Math.floor(v * 991) % 5 } : w < 0.62 ? { g: 'grass', deco: 'picnic', uv: tv } : { g: 'grass' };
+  if (strip || nearCurve(i, j).d < 1.1) return { g: 'grass' };
+  var o = greenery({ g: 'grass' }, i, j); delete o.garden; return o;                   // no sheds or pools without a house
 }
 function computeInfo(i, j) {
   var ov = overrides.get(i + ',' + j);
@@ -440,7 +401,7 @@ function computeInfo(i, j) {
   if (on) {
     var lifted = !rc.node && (rc.v === 2 || rc.h === 2);
     var metro = (rc.lineX !== null && metroXLine(rc.lineX)) || (rc.lineY !== null && metroYLine(rc.lineY));
-    if (water) return { g: 'water', wroad: true };
+    if (water) return { g: 'water', tube: rc.node || rc.h ? 'i' : 'j' };     // the street runs in a tunnel under the water
     if (!lifted) {
       var o = { g: 'road', road: rc.node ? 'x' : rc.v ? 'j' : 'i', major: true, node: rc.node, metroRoad: metro };
       o.art = rc.node ? true : rc.v ? artX(rc.lineX) : artY(rc.lineY);
@@ -448,6 +409,10 @@ function computeInfo(i, j) {
         o.side = rc.v ? (i === XL(rc.lineX) ? 1 : 0) : (j === YL(rc.lineY) ? 1 : 0);
         if (o.art && !metro && hash(i, j, 70) < 0.14) o.trees = [rc.v ? [o.side ? 0.95 : 0.05, 0.5] : [0.5, o.side ? 0.95 : 0.05]];
         o.walks = [{ kind: o.road, side: o.side, c: o.side ? 0.9 : 0.1 }];
+      }
+      if (o.road !== 'j') {                                        // where the street meets the river it dives into a tunnel mouth
+        var dive = isWater(i + 1, j) ? 1 : isWater(i - 1, j) ? -1 : 0;
+        if (dive) { o.mouth = { dir: dive, side: j === YL(rc.lineY) ? 1 : 0 }; delete o.trees; delete o.walks; }
       }
       return o;
     }
@@ -475,12 +440,12 @@ function computeInfo(i, j) {
     return { g: 'water' };
   }
   var cb = coastBand(i, j);
-  if (cb) return coastCell(i, j, cb);
+  if (cb) return cb.kind === 'port' && !served(xIdx(i), yIdx(j)) ? (cb.d === 1 ? { g: 'quay' } : greenCell(i, j, 0.45, 287)) : coastCell(i, j, cb);
   var k = Math.floor((i - HOX) / HS), l = Math.floor((j - HOY) / HS), pr = parkRect(k, l);
   if (pr && i >= pr.x0 && i < pr.x1 && j >= pr.y0 && j < pr.y1) { var pc = greatParkCell(i, j, pr); return strip && pc.g !== 'water' && (pc.h || pc.feat || pc.deco) ? { g: 'grass' } : pc; }
   if (mountH(i, j)) return { g: 'mount' };
   if (isForest(i, j)) {
-    if (strip) return { g: 'grass' }; var f = greenCell(i, j, 0.62, 285); if (hash(i, j, 288) < 0.012) return { g: 'grass', deco: 'cabin' }; if (hash(i, j, 289) < 0.008) return { g: 'grass', deco: 'camp' }; return f; }
+    if (strip) return { g: 'grass' }; var f = greenCell(i, j, 0.62, 285); if (hash(i, j, 289) < 0.008) return { g: 'grass', deco: 'camp' }; return f; }
   if (rc.lineX !== null || rc.lineY !== null) {                  // where a street was left out: a mall downtown, gardens or a yard elsewhere
     var u = hash(i, j, 292), z = zoneAt(i, j);
     if (bent || z === 'suburb') return suburbCell(i, j, strip);
@@ -488,8 +453,9 @@ function computeInfo(i, j) {
     return { g: 'plaza', deco: u < 0.3 ? 'tree' : u < 0.36 ? 'cafe' : u < 0.42 ? 'bench' : u < 0.46 ? 'stall' : u < 0.48 ? 'lampost' : null, tv: Math.floor(u * 997) % 3, uv: Math.floor(u * 991) % 3 };
   }
   var BL = blockLayout(xIdx(i), yIdx(j)), cell = BL.grid[(j - BL.j0) * BL.W + (i - BL.i0)];
-  if (BL.suburb) return cell && !strip && nearCurve(i, j).d > 1.8 ? cell : suburbCell(i, j, strip);
-  if (cell && (cell.h || cell.g === 'field') && !reachable(BL, xIdx(i), yIdx(j))[(j - BL.j0) * BL.W + (i - BL.i0)]) return greenCell(i, j, 0.55, 286);
+  if (BL.empty) return greenCell(i, j, 0.45, 287);
+  if (BL.suburb) return cell && !strip ? cell : { g: 'grass' };
+  if (cell && (cell.h || cell.cont || cell.works || cell.g === 'field') && !reachable(BL, xIdx(i), yIdx(j))[(j - BL.j0) * BL.W + (i - BL.i0)]) return greenCell(i, j, 0.55, 286);
   if (strip && cell && !cell.h && (cell.deco === 'tree' || cell.deco === 'pine')) return { g: cell.g };
   return cell || { g: 'pave' };
 }

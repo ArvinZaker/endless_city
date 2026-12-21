@@ -197,7 +197,17 @@ function mooredInView(view) {
     for (var b = Math.floor((view.jmin - 8) / BERTH); b <= Math.floor((view.jmax + 8) / BERTH); b++) { var s = berth(a, b); if (s) out.push(s); }
   return out;
 }
-function onBridge(x, y) { return !!cellInfo(Math.floor(x), Math.floor(y)).wroad; }
+/* is a ship ever here? bridge piers keep out of these places */
+function laneAt(x, y, w) {
+  if (!isWater(Math.floor(x), Math.floor(y))) return false;
+  var half = 1 + w / 2, k = Math.floor((x - 214 + RS / 2) / RS);
+  if (Math.abs(Math.abs(x - riverMid(k, y)) - RIV.off) < half) return true;
+  for (var m = Math.floor((x - 24) / SEA.s); m <= Math.floor((x + 8) / SEA.s); m++) {
+    var d = Math.abs(x - m * SEA.s - 8);
+    if (d < SEA.off + half && seaLoops(m, Math.floor(y / SEA.t)).some(function (r) { return y > r[0] - SEA.off - half && y < r[1] + SEA.off + half && (d > SEA.off - half || y < r[0] || y > r[1]); })) return true;
+  }
+  return mooredInView({ imin: x, imax: x, jmin: y, jmax: y }).some(function (s) { var dx = Math.cos(s.a), dy = Math.sin(s.a), u = (x - s.x) * dx + (y - s.y) * dy, v = (y - s.y) * dx - (x - s.x) * dy; return Math.abs(u) < 3.5 + half && Math.abs(v) < half; });
+}
 var HULL = ['#c8432a', '#2e8fb0', '#e0a030', '#3a8a5a', '#a04a8a'].map(colorSet);
 function shipSprite(name, h, col, part, parts, still) {
   return actorSprite('ship|' + name + h + '|' + col + '|' + part + (still ? 'm' : ''), 220, 180, 110, 110, function (g) {
@@ -232,11 +242,9 @@ function emitShips(view, t, items) {
   if (reduce || !CFG.ships) return;
   var ships = shipsInView(view, t).concat(mooredInView(view));
   for (var n = 0; n < ships.length; n++) {
-    var s = ships[n], K = SHIPK[s.k], h = mod(Math.round(s.a / 6.2832 * 32), 32), an = h / 32 * 6.2832, parts = K.len > 4 ? 4 : K.len > 2 ? 2 : 1, half = K.len / parts / 2;
+    var s = ships[n], K = SHIPK[s.k], h = mod(Math.round(s.a / 6.2832 * 32), 32), an = h / 32 * 6.2832, parts = K.len > 4 ? 4 : K.len > 2 ? 2 : 1;
     for (var p = 0; p < parts; p++) {
       var u = -K.len / 2 + (p + 0.5) * K.len / parts, cx = s.x + Math.cos(an) * u, cy = s.y + Math.sin(an) * u;
-      /* a street bridge is painted with the ground, so the piece of hull beneath it is left out: the boat passes under */
-      if (onBridge(cx, cy) || onBridge(cx - Math.cos(an) * half, cy - Math.sin(an) * half) || onBridge(cx + Math.cos(an) * half, cy + Math.sin(an) * half)) continue;
       items.push([Math.floor(cx + 0.4) + Math.floor(cy + 0.4) + 0.9 + p * (Math.cos(an) + Math.sin(an) > 0 ? 1e-3 : -1e-3), shipSprite(s.k, h, s.col, p, parts, s.moored), (s.x - s.y) * TW / 2, (s.x + s.y) * TH / 2 + (s.moored ? 0 : Math.sin(t / 0.7 + s.n) * 0.6)]);
     }
   }

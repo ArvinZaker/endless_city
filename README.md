@@ -12,7 +12,7 @@ This file is the story of how it was made and why it looks the way it does. If y
 
 ## The scale
 
-One cell is about 15 metres. The street grid sits inside a much larger grid of highways, spaced 224 cells (about 3.4 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Every street leads somewhere: dead ends and pieces cut off from the rest are removed. The one exception is deliberate: suburb cul-de-sacs, short lanes ending in a turning circle. A building that no street can be walked to from is not built.
+One cell is about 15 metres. The street grid sits inside a much larger grid of highways, spaced 224 cells (about 3.4 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Every street leads somewhere: dead ends and pieces cut off from the rest are removed. The one exception is deliberate: suburb cul-de-sacs, short lanes ending in a turning circle. A block with no street round it is left as countryside, and a building that cannot be walked to from a street is not built.
 
 ## How it is drawn
 
@@ -22,7 +22,7 @@ Everything on screen is a sprite. Each cell is drawn once with the 2D canvas and
 
 Terrain comes first, and the city fits around it.
 
-- **Sea and rivers.** Main avenues cross rivers on bridges; other streets stop at the bank.
+- **Sea and rivers.** Main avenues cross rivers in tunnels under the water, with a portal on each bank; other streets stop at the bank. Highways and the railway cross on bridges tall enough for the largest ship, and their piers stay out of the shipping lanes.
 - **Coast.** Each stretch of shore is a beach, a marina or a port. Beaches run as sand right into the water, with palms, umbrellas, towels, lifeguard towers and volleyball. Marinas have docks and yachts. Ports have stacked containers, cranes, warehouses and cargo ships moored alongside.
 - **Mountains**, forested low down and snow on the peaks. They leave passes for highways and slope down to the sea.
 - **Great parks**: a lake with rowing boats, meadows, woods, paths, a castle, carousel, gazebo, fountain, ball field, playground, picnics and kites.
@@ -30,7 +30,7 @@ Terrain comes first, and the city fits around it.
 
 ## Districts
 
-About four tenths of the land is suburb, a third mid-rise, a fifth downtown and a twentieth industry. Downtown is dense towers, ringed by mid-rise streets and then suburbs. Suburbs and industry each follow only the broad shape of the city, so they form large connected districts. In the suburbs the side streets wind between their crossings, cul-de-sacs branch off them, gabled houses turn to face them, and gardens, trees, pools and sheds fill in behind, with a corner church or a row of shops here and there. Industry (sheds, tank farms, silos, container yards, chimneys, cooling towers, substations) sits only out of town along the freight line, never against downtown.
+About four tenths of the land is suburb, a third mid-rise, a fifth downtown and a twentieth industry. Downtown is dense towers, ringed by mid-rise streets and then suburbs. Suburbs and industry each follow only the broad shape of the city, so they form large connected districts. Each suburb block is planned on a standard pattern: a loop road off a street, a T of three cul-de-sacs, or a pair of cul-de-sacs, with straight legs, rounded corners and a slight wander. Every house stands beside a lane or street and has a driveway to it. Here and there is a corner church or a row of shops facing the street. Industry (sheds, tank farms, silos, container yards, chimneys, cooling towers, substations) sits only out of town along the freight line, never against downtown.
 
 ## The towers
 
@@ -57,7 +57,7 @@ A raised line along one avenue in every highway square, and a crossing line in e
 
 ## The railway
 
-A double track crosses the city in a cleared strip, separate from the metro. Freight trains carry boxcars, containers, tank wagons and coal hoppers, and passenger trains run between them. The line never meets a road or water on the level: it climbs onto a bridge over avenues, highways, rivers and sea, and tunnels through hills and under the airfield. Side streets end short of it.
+A double track crosses the city in a cleared strip, separate from the metro. Freight trains carry boxcars, containers, tank wagons and coal hoppers, and passenger trains run between them. The line never meets a road or water on the level: it climbs onto a bridge over avenues, highways, rivers and sea, cuts through low hills, and tunnels through tall ones and under the airfield. Side streets end short of it.
 
 ## Traffic
 
@@ -69,7 +69,7 @@ The fleet follows real roads: mostly white, black, silver and grey, a few blue a
 
 ## Boats, planes and people
 
-Boats keep to shipping lanes: closed loops with one lane each way, on the rivers and on open sea. Ferries, yachts, sailboats and barges work the rivers; container ships, tankers, cruise ships, ferries, yachts and sailboats run the sea lanes. Loops never touch and the boats on one share a speed and are evenly spaced, so they cannot collide or get stuck. They pass under bridges. Two jets at each airport land, taxi to a free stand, wait, push back and take off again. Airliners cross high over the city on their own lanes of sky. People walk the pavements between crossings and wander plazas, parks and beaches.
+Boats keep to shipping lanes: closed loops with one lane each way, on the rivers and on open sea. Ferries, yachts, sailboats and barges work the rivers; container ships, tankers, cruise ships, ferries, yachts and sailboats run the sea lanes. Loops never touch and the boats on one share a speed and are evenly spaced, so they cannot collide or get stuck. The bridges are high enough to sail under. Two jets at each airport land, taxi to a free stand, wait, push back and take off again. Airliners cross high over the city on their own lanes of sky. People walk the pavements between crossings and wander plazas, parks and beaches.
 
 ## Settings
 
