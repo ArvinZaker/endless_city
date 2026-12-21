@@ -1,16 +1,17 @@
 'use strict';
-/* The metro. Lines run on for ever along their avenue, on their own viaduct over water and highways. Where a great park, the airport or a
-   mountain is in the way the track ramps down into a portal and carries on underground, so a line never simply stops. */
-var MZ = { j: 5.4 * FH, i: 7.2 * FH }, STEP_ST = 32;
+/* The metro. Lines run on for ever along their avenue, on their own viaduct over water, highways and parks. A mountain that reaches the deck
+   is tunnelled at deck height; only at an airport does the track ramp down and run underground, so a line never simply stops. */
+var MZ = { j: 5.4 * FH, i: 8.2 * FH }, STEP_ST = 32;
 var muCache = new Map();
-function solid(ax, n, s) {                                    // something the viaduct cannot cross at cell s
+function onField(ax, n, s) { var c = ax === 'j' ? XL(n) : YL(n); return inAirport(ax === 'j' ? c : s, ax === 'j' ? s : c, 1); }
+function solid(ax, n, s) {                                    // something the viaduct cannot cross at cell s: the airfield, or rock as high as the deck
   var key = ax + n + ',' + s, v = muCache.get(key); if (v !== undefined) return v;
-  var c = ax === 'j' ? XL(n) : YL(n), x = ax === 'j' ? c : s, y = ax === 'j' ? s : c, k = Math.floor((x - HOX) / HS), l = Math.floor((y - HOY) / HS), pr = parkRect(k, l);
-  v = !!(pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) || inAirport(x, y, 1) || mountH(Math.floor(x), Math.floor(y)) > 0 || mountH(Math.floor(x) - 1, Math.floor(y)) > 0;
+  var c = ax === 'j' ? XL(n) : YL(n), x = ax === 'j' ? c : s, y = ax === 'j' ? s : c, rock = Math.max(mountH(Math.floor(x), Math.floor(y)), ax === 'j' ? mountH(Math.floor(x) - 1, Math.floor(y)) : mountH(Math.floor(x), Math.floor(y) - 1));
+  v = onField(ax, n, s) || rock * FH >= MZ[ax] - 6;
   if (muCache.size > 60000) muCache.clear();
   muCache.set(key, v); return v;
 }
-var SHORT = 24;                                               // a stretch of viaduct shorter than this stays in the tunnel
+var SHORT = 10;                                               // a stretch of viaduct shorter than this stays in the tunnel
 function under(ax, n, s) {                                    // is the line in tunnel at cell s along it
   if (solid(ax, n, s)) return true;
   var back = 0, ahead = 0, q;
@@ -22,10 +23,18 @@ function under(ax, n, s) {                                    // is the line in 
 function metroZ(ax, n, s) {                                   // deck height at position s: ramps down over seven cells to a portal
   var c = Math.floor(s), d = 8;
   if (under(ax, n, c)) return -1;
-  for (var q = 1; q < 8; q++) if (under(ax, n, c - q) || under(ax, n, c + q)) { d = q; break; }
+  for (var q = 1; q < 8; q++) if ((under(ax, n, c - q) && onField(ax, n, c - q)) || (under(ax, n, c + q) && onField(ax, n, c + q))) { d = q; break; }
   return MZ[ax] * clamp(d / 8, 0.04, 1);
 }
 function stationAt(s) { var u = mod(s, STEP_ST); return u >= 13 && u < 19; }
+function stationBuilt(ax, n, s) {                            // a station is only built where there are buildings round it
+  var s0 = s - mod(s, STEP_ST) + 16, c = ax === 'j' ? XL(n) : YL(n);
+  return memo(WC.st, ax + n + ',' + s0, function () {
+    var count = 0;
+    for (var u = -6; u <= 6; u++) [-5, -4, -3, -2, 1, 2, 3, 4].forEach(function (o) { var q = ax === 'j' ? cellInfo(c + o, s0 + u) : cellInfo(s0 + u, c + o); if (q.h || q.house) count++; });
+    return count >= 14;
+  });
+}
 /* what this cell carries: the deck is drawn once, by the cell just past the line */
 function metroCell(i, j) {
   var out = null, n;
@@ -45,7 +54,7 @@ function drawMetro(g, ox, oy, Pt, mt, i, j) {
     function B(c0, c1, u0, u1, y0, y1, col, o) { if (J) box(g, ox, oy, c0, c1, u0, u1, y0, y1, col, o || NS); else box(g, ox, oy, u0, u1, c0, c1, y0, y1, col, o || NS); }
     var portal = under(ax, n, s - 1) || under(ax, n, s + 1);
     if (mod(s, 3) === 1 && zm > 14) B(-0.09, 0.09, 0.4, 0.6, 0, zm - 7, PIL, { noTop: true, nostroke: true });
-    var st = stationAt(s) && zm >= MZ[ax] - 1 && !isWater(J ? XL(n) : s, J ? s : YL(n));
+    var st = stationAt(s) && stationBuilt(ax, n, s) && zm >= MZ[ax] - 1 && !isWater(J ? XL(n) : s, J ? s : YL(n));
     if (st) {                                                                        // side platforms, a canopy over the far one, glass on the near one
       B(-0.98, -0.45, 0, 1, zm - 4, zm, CAN); B(0.45, 0.8, 0, 1, zm - 4, zm, CAN);
       if (mod(s, 2) === 0) B(-0.96, -0.9, 0.45, 0.55, zm, zm + 19, PIL);
@@ -60,7 +69,7 @@ function drawMetro(g, ox, oy, Pt, mt, i, j) {
     g.strokeStyle = 'rgba(255,212,155,.85)'; g.lineWidth = 0.9;
     [-0.32, -0.14, 0.14, 0.32].forEach(function (c) { var a = P3(c, 0, z0 + 0.5), b = P3(c, 1, z1 + 0.5); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
     if (st) B(0.76, 0.8, 0, 1, zm, zm + 5, LIT);
-    if (portal) { B(-0.66, -0.48, 0.2, 0.8, 0, 26, STONE_); B(0.48, 0.66, 0.2, 0.8, 0, 26, STONE_); B(-0.66, 0.66, 0.2, 0.8, 26, 34, STONE_); var lp = P3(0, 0.5, 22); glow(g, lp[0], lp[1], 10, '120,255,200', 0.6); }
+    if (portal) { var pz = zm > 20 ? zm - 6 : 0; B(-0.66, -0.48, 0.2, 0.8, pz, pz + 30, STONE_); B(0.48, 0.66, 0.2, 0.8, pz, pz + 30, STONE_); B(-0.66, 0.66, 0.2, 0.8, pz + 30, pz + 38, STONE_); var lp = P3(0, 0.5, pz + 26); glow(g, lp[0], lp[1], 10, '120,255,200', 0.6); }
   });
 }
 /* Trains: every line runs a train each 96 cells, stopping at every station for a few seconds. Where a train is depends only on the time. */

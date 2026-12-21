@@ -7,7 +7,7 @@ var overrides = new Map();
 var HS = 112, HOX = 56, HOY = 72;                       // highways are HS cells apart, never closer
 function hx(k) { return k * HS + HOX; }
 function hy(l) { return l * HS + HOY; }
-var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map() };
+var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map(), cv: new Map(), cp: new Map(), rz: new Map(), st: new Map(), wl: new Map() };
 function worldFlush() { for (var k in WC) WC[k].clear(); infoCache.clear(); if (typeof netFlush === 'function') netFlush(); }
 function memo(map, key, fn, cap) { var v = map.get(key); if (v !== undefined) return v; v = fn(); if (map.size > (cap || 80000)) map.clear(); map.set(key, v); return v; }
 
@@ -208,10 +208,9 @@ function cbdAt(i, j) {
 }
 function zoneAt(i, j) {
   var c = cbdAt(i, j);
-  if (c >= 0.6) return 'down';
-  var dr = railDist(j);
-  if ((dr < 34 && (vnoise(i / 40, j / 40, 332) > 0.42 || (i > -120 && i < -30))) || vnoise(i / 55, j / 55, 333) > 0.74) return 'works';
-  return c < 0.47 ? 'suburb' : 'mid';
+  if (c >= 0.66) return 'down';
+  if (c < 0.43 && railDist(j) < 34 && vnoise(i / 55, j / 55, 332) > 0.52) return 'works';   // out of town, along the freight line, in districts
+  return c < 0.49 ? 'suburb' : 'mid';
 }
 function district(i, j) {
   var z = zoneAt(i, j), u = vnoise(i / 9, j / 9, 8);
@@ -223,7 +222,7 @@ function blockLayout(n, m) {
     var grid = new Array(bw * bh), rng = mulberry(seedOf(n, m, 90)), L = { grid: grid, W: bw, H: bh, i0: i0, j0: j0 }, k;
     grid.W = bw;
     var zone = zoneAt(i0 + bw / 2, j0 + bh / 2), d = district(i0 + bw / 2, j0 + bh / 2), parcels = [], r = rng();
-    if (zone === 'suburb') { fillSuburb(grid, bw, bh, rng); return L; }
+    if (zone === 'suburb') { fillSuburb(grid, bw, bh, rng); L.suburb = true; return L; }
     if (zone === 'works') { fillWorks(grid, bw, bh, rng); return L; }
     var open = zone === 'down' ? 0.55 : 1;                     // downtown gives less room to parks and plazas
     function road(x0, y0, w, h) { for (var x = x0; x < x0 + w; x++) for (var y = y0; y < y0 + h; y++) grid[y * bw + x] = { g: 'plaza', deco: hash(i0 + x, j0 + y, 93) < 0.14 ? 'lampost' : null }; }   // a footway between lots
@@ -328,13 +327,71 @@ function besideTrack(i, j) {
   for (var q = -2; q <= 2; q++) { var n = xIdx(i + q); if (XL(n) === i + q && metroXLine(n)) return true; var m = yIdx(j + q); if (YL(m) === j + q && (metroYLine(m) || railLineM(m))) return true; }
   return false;
 }
+/* ----- winding streets: in the suburbs a side street leaves its straight line between two crossings and comes back to it ----- */
+function suburbBlock(n, m) {
+  var x = (XL(n) + XL(n + 1)) / 2, y = (YL(m) + YL(m + 1)) / 2, k = Math.floor((x - HOX) / HS), l = Math.floor((y - HOY) / HS), pr = parkRect(k, l);
+  return zoneAt(x, y) === 'suburb' && !inZone(x, y, 6) && !corridor(Math.floor(x), Math.floor(y)) && !inAirport(x, y, 10) && !(pr && x > pr.x0 - 6 && x < pr.x1 + 6 && y > pr.y0 - 6 && y < pr.y1 + 6);
+}
+function curveOf(axis, n, m) {                                 // 0 for a straight street, else how it bends
+  return memo(WC.cv, axis + n + ',' + m, function () {
+    var H = axis === 'h';
+    if (H ? artY(m) || metroYLine(m) || railLineM(m) : artX(n) || metroXLine(n)) return 0;
+    if ((H ? edgeH(n, m) : edgeV(n, m)) !== 1 || !suburbBlock(n, m) || !suburbBlock(H ? n : n - 1, H ? m - 1 : m)) return 0;
+    var x0 = XL(n), y0 = YL(m), x1 = H ? XL(n + 1) : x0, y1 = H ? y0 : YL(m + 1);
+    for (var t = 0; t <= 1; t += 0.25) for (var d = -4; d <= 4; d += 4) { var x = Math.floor(x0 + (x1 - x0) * t + (H ? 0 : d)), y = Math.floor(y0 + (y1 - y0) * t + (H ? d : 0)); if (isWater(x, y) || mountH(x, y) > 0 || coastBand(x, y)) return 0; }
+    var u = hash(n, m, H ? 361 : 362), amp = (1.0 + hash(n, m, H ? 363 : 364) * 1.3) * (u < 0.5 ? 1 : -1);
+    return { a: amp, s: H && XL(n + 1) - XL(n) > 13 && hash(n, m, 365) < 0.3 };   // a double bend needs a long block
+  });
+}
+function bendAt(c, u, span) {                                  // sideways shift u cells along a winding street: nothing at either crossing
+  var w = clamp((u - 1.5) / (span - 3), 0, 1), e = Math.sin(Math.PI * w);
+  return c.s ? c.a * 0.8 * Math.sin(2 * Math.PI * w) * e : c.a * e * e;
+}
+function bendPoints(axis, n, m, pts) {                         // moves the points of a lane or a road surface onto the curve
+  var c = curveOf(axis, n, m); if (!c) return pts;
+  var H = axis === 'h', base = H ? XL(n) : YL(m), span = (H ? XL(n + 1) : YL(m + 1)) - base;
+  return pts.map(function (p) { var q = p.slice(); q[H ? 1 : 0] += bendAt(c, p[H ? 0 : 1] - base, span); return q; });
+}
+function curvesNear(i, j) {
+  var n = xIdx(i), m = yIdx(j), out = [];
+  [['h', n, m], ['h', n, m + 1], ['h', n - 1, m], ['h', n - 1, m + 1], ['v', n, m], ['v', n + 1, m], ['v', n, m - 1], ['v', n + 1, m - 1]].forEach(function (e) { if (curveOf(e[0], e[1], e[2])) out.push(e); });
+  return out;
+}
+function curveLine(axis, n, m) {
+  return memo(WC.cp, axis + n + ',' + m, function () {
+    var H = axis === 'h', a = [XL(n), YL(m)], b = H ? [XL(n + 1), YL(m)] : [XL(n), YL(m + 1)];
+    return bendPoints(axis, n, m, line(H ? [a[0] + 1, a[1]] : [a[0], a[1] + 1], H ? [b[0] - 1, b[1]] : [b[0], b[1] - 1], 0.5));
+  }, 4000);
+}
+function nearCurve(i, j) {                                     // the winding street closest to the middle of a cell, and the way it runs there
+  var x = i + 0.5, y = j + 0.5, best = 99, ang = 0;
+  curvesNear(i, j).forEach(function (e) {
+    var P = curveLine(e[0], e[1], e[2]);
+    for (var k = 0; k < P.length; k++) { var d = Math.hypot(P[k][0] - x, P[k][1] - y); if (d < best) { best = d; var a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+  });
+  return { d: best, ang: ang };
+}
+function tiledRoad(i, j) { var r = roadCell(i, j); return !!(r.node || (r.v && !curveOf('v', r.lineX, yIdx(j))) || (r.h && !curveOf('h', xIdx(i), r.lineY))); }
+/* suburbs are worked out cell by cell: houses line whichever street is near and turn to face it, gardens and trees fill in behind */
+function suburbCell(i, j, strip) {
+  var c = nearCurve(i, j), u = hash(i, j, 370), v = hash(i, j, 371), tv = Math.floor(v * 997) % 3;
+  if (strip || c.d < 1.1) return { g: 'grass' };
+  var byX = tiledRoad(i, j - 1) || tiledRoad(i, j + 1), byY = tiledRoad(i - 1, j) || tiledRoad(i + 1, j), front = byX || byY || c.d < 2.7;
+  if (front ? u < 0.62 : u < 0.13) {
+    var ang = byX ? 0 : byY ? Math.PI / 2 : c.d < 6 ? c.ang : v * Math.PI;
+    return { g: 'grass', house: { h: hash(i, j, 372) < 0.3 ? 2 : 1, roof: Math.floor(v * 977) % 5, wall: Math.floor(v * 983) % 5, ang: ang + (hash(i, j, 373) - 0.5) * (front ? 0.3 : 0.9), dx: (hash(i, j, 374) - 0.5) * 0.16, dy: (hash(i, j, 375) - 0.5) * 0.16, chim: v < 0.5, garage: front && hash(i, j, 376) < 0.45 } };
+  }
+  var w = hash(i, j, 377);
+  return w < 0.4 ? { g: 'grass', deco: 'tree', tv: tv } : w < 0.45 ? { g: 'grass', garden: 'pool' } : w < 0.5 ? { g: 'grass', garden: 'shed' } : w < 0.6 ? { g: 'grass', deco: 'flowers', uv: Math.floor(v * 991) % 5 } : w < 0.62 ? { g: 'grass', deco: 'picnic', uv: tv } : { g: 'grass' };
+}
 function computeInfo(i, j) {
   var ov = overrides.get(i + ',' + j);
   if (ov) return ov;
   var ap = airportNear(i, j);
   if (ap && i >= ap.x0 && i < ap.x1 && j >= ap.y0 && j < ap.y1) return airportCell(i, j, ap);
   var water = isWater(i, j), rc = roadCell(i, j);
-  var on = rc.node || rc.v || rc.h;
+  var bent = !rc.node && ((rc.v && curveOf('v', rc.lineX, yIdx(j))) || (rc.h && curveOf('h', xIdx(i), rc.lineY)));   // a winding street is painted over the ground, not tiled
+  var on = !bent && (rc.node || rc.v || rc.h);
   if (on) {
     var lifted = !rc.node && (rc.v === 2 || rc.h === 2);
     var metro = (rc.lineX !== null && metroXLine(rc.lineX)) || (rc.lineY !== null && metroYLine(rc.lineY));
@@ -347,7 +404,6 @@ function computeInfo(i, j) {
         if (o.art && !metro && hash(i, j, 70) < 0.14) o.trees = [rc.v ? [o.side ? 0.95 : 0.05, 0.5] : [0.5, o.side ? 0.95 : 0.05]];
         o.walks = [{ kind: o.road, side: o.side, c: o.side ? 0.9 : 0.1 }];
       }
-      if (rc.node && railLineM(rc.lineY)) o.crossing = j === YL(rc.lineY) ? 1 : -1;
       return o;
     }
   }
@@ -376,17 +432,18 @@ function computeInfo(i, j) {
   var cb = coastBand(i, j);
   if (cb) return coastCell(i, j, cb);
   var k = Math.floor((i - HOX) / HS), l = Math.floor((j - HOY) / HS), pr = parkRect(k, l);
-  if (pr && i >= pr.x0 && i < pr.x1 && j >= pr.y0 && j < pr.y1) return greatParkCell(i, j, pr);
+  if (pr && i >= pr.x0 && i < pr.x1 && j >= pr.y0 && j < pr.y1) { var pc = greatParkCell(i, j, pr); return strip && pc.g !== 'water' && (pc.h || pc.feat || pc.deco) ? { g: 'grass' } : pc; }
   if (mountH(i, j)) return { g: 'mount' };
   if (isForest(i, j)) {
     if (strip) return { g: 'grass' }; var f = greenCell(i, j, 0.62, 285); if (hash(i, j, 288) < 0.012) return { g: 'grass', deco: 'cabin' }; if (hash(i, j, 289) < 0.008) return { g: 'grass', deco: 'camp' }; return f; }
   if (rc.lineX !== null || rc.lineY !== null) {                  // where a street was left out: a mall downtown, gardens or a yard elsewhere
     var u = hash(i, j, 292), z = zoneAt(i, j);
-    if (z === 'suburb') return greenCell(i, j, 0.45, 293);
+    if (bent || z === 'suburb') return suburbCell(i, j, strip);
     if (z === 'works') return { g: 'yard', deco: u < 0.1 ? 'pile' : u < 0.16 ? 'pipes' : null, tv: Math.floor(u * 997) % 3 };
     return { g: 'plaza', deco: u < 0.3 ? 'tree' : u < 0.36 ? 'cafe' : u < 0.42 ? 'bench' : u < 0.46 ? 'stall' : u < 0.48 ? 'lampost' : null, tv: Math.floor(u * 997) % 3, uv: Math.floor(u * 991) % 3 };
   }
   var BL = blockLayout(xIdx(i), yIdx(j)), cell = BL.grid[(j - BL.j0) * BL.W + (i - BL.i0)];
+  if (BL.suburb) return cell && !strip && nearCurve(i, j).d > 1.8 ? cell : suburbCell(i, j, strip);
   if (strip && cell && !cell.h && (cell.deco === 'tree' || cell.deco === 'pine')) return { g: cell.g };
   return cell || { g: 'pave' };
 }

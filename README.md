@@ -30,7 +30,7 @@ Terrain comes first, and the city fits around it.
 
 ## Districts
 
-Downtown is dense towers. Around it are mid-rise streets, then suburbs (houses with gardens, garages, pools, a corner church or a row of shops), and here and there an industrial district: sheds, tank farms, silos, container yards, chimneys, cooling towers and substations.
+About four tenths of the land is suburb, a third mid-rise, a fifth downtown and a twentieth industry. Downtown is dense towers, ringed by mid-rise streets and then suburbs. In the suburbs the side streets wind between their crossings, gabled houses turn to face them, and gardens, trees, pools and sheds fill in behind, with a corner church or a row of shops here and there. Industry (sheds, tank farms, silos, container yards, chimneys, cooling towers, substations) sits only out of town along the freight line, never against downtown.
 
 ## The towers
 
@@ -48,15 +48,16 @@ The mood is meant to be old Gotham: lots of verticals, pinnacles and crowns, cop
 - Each runs in a green corridor with no buildings against it.
 - Some stretches of the super-grid are left out on purpose. Where four arms meet there is a **cloverleaf**, where three meet a **trumpet**, and where two meet the road just bends or runs on. Each interchange keeps a wide area of open green.
 - Halfway between interchanges there is a plain exit: four slip ramps meet the one cross street, which bridges over the highway. No ramp crosses another road on the way.
+- Where a highway or ramp crosses water it rises onto a bridge with stone piers and arches.
 - Ramps are part of the same road network as everything else: a car drives off one road, along the ramp, and merges into the next.
 
 ## The metro
 
-A raised line along one avenue in every highway square, and a crossing line in every other square. Lines never stop: they cross water and highways on their own viaduct, and where a great park, an airport or a high mountain is in the way they ramp down through a portal and carry on underground. A short stretch between two obstacles stays in the tunnel, so there are no stubs. Stations have platforms and canopies; trains have tapered cabs, lit windows and doors, and stop at every station.
+A raised line along one avenue in every highway square, and a crossing line in every other square, one passing over the other. Lines never stop: they ride their viaduct over water, highways and parks. Where a mountain is as high as the deck they go into it through a portal at deck height, and under an airfield they ramp down and run underground. Stations have platforms and canopies and are only built where there are buildings around them; trains have tapered cabs, lit windows and doors.
 
 ## The railway
 
-A double track crosses the city in a cleared strip, separate from the metro. Freight trains carry boxcars, containers, tank wagons and coal hoppers, and passenger trains run between them. Streets cross on the level with barriers that stop the cars.
+A double track crosses the city in a cleared strip, separate from the metro. Freight trains carry boxcars, containers, tank wagons and coal hoppers, and passenger trains run between them. The line never meets a road or water on the level: it climbs onto a bridge over avenues, highways, rivers and sea, and tunnels through hills and under the airfield. Side streets end short of it.
 
 ## Traffic
 

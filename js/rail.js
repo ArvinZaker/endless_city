@@ -1,6 +1,6 @@
 'use strict';
-/* The railway: a double-track main line across every second highway square, with freight and passenger trains, level crossings where
-   avenues meet it, a trestle over water and tunnels under highways and hills. */
+/* The railway: a double-track main line across every second highway square, with freight and passenger trains. It never meets a road or a
+   river on the level: it climbs onto a bridge over avenues, highways and water, and tunnels only through hills and under the airfield. */
 var RAIL_V = 3.2, RAIL_GAP = 150, CAR_L = 1.2;
 function railLineM(m) { return mod(m, 9) === 1 && mod(Math.floor(m / 9), 2) === 1; }
 function railDist(j) {                                        // cells to the nearest line
@@ -8,26 +8,49 @@ function railDist(j) {                                        // cells to the ne
   for (var q = l - 1; q <= l + 2; q++) if (mod(q, 2) === 1) best = Math.min(best, Math.abs(j - (hy(q) + 20)));
   return best;
 }
-function railHidden(x, y) {                                   // the line is in a tunnel here
-  var k = Math.round((x - HOX) / HS), l = Math.floor((y - HOY) / HS);
-  return inZone(x, y, 1) || (Math.abs(x + 0.5 - hx(k)) < 4 && hwV(k, l)) || mountH(x, y) > 0 || inAirport(x, y, 1);
+var RAILH = 22;
+function railHidden(x, y) { return mountH(Math.floor(x), Math.floor(y)) > 2 || inAirport(x, y, 1); }    // the line is in a tunnel here
+function railObstacle(c, m) {                                 // something at cell c that the line has to bridge
+  var y = YL(m), n = xLineAt(c), k = Math.round((c + 0.5 - HOX) / HS), l = Math.floor((y - HOY) / HS);
+  return isWater(c, y) || isWater(c, y - 1) || (Math.abs(c + 0.5 - hx(k)) < 6 && hwV(k, l)) || (n !== null && artX(n) && degree(n, m) > 0);
 }
-/* what a cell on the line holds, or null. track 1 runs towards +i, -1 towards -i */
+function railTop(c, m) {                                      // height of the track in the middle of cell c
+  return memo(WC.rz, m * 100003 + c, function () {
+    for (var d = 0; d < 9; d++) if (railObstacle(c - d, m) || railObstacle(c + d, m)) return RAILH * clamp((9 - d) / 7, 0, 1);
+    return 0;
+  });
+}
+function railZ(x, m) { var u = x - 0.5, c = Math.floor(u), a = railTop(c, m); return a + (railTop(c + 1, m) - a) * (u - c); }
+/* the bridge deck over a cell, or null where the line lies on the ground */
+function railDeck(i, j) {
+  var m = yLineAt(j); if (m === null || !railLineM(m) || railHidden(i, j)) return null;
+  var z0 = railZ(i, m), z1 = railZ(i + 1, m);
+  return Math.max(z0, z1) <= 1 ? null : { z0: z0, z1: z1, z: Math.max(z0, z1), m: m };
+}
+/* what the ground of a cell on the line holds, or null. track 1 runs towards +i, -1 towards -i */
 function railCell(i, j) {
-  var m = yLineAt(j); if (m === null || !railLineM(m)) return null;
+  var m = yLineAt(j); if (m === null || !railLineM(m) || railHidden(i, j)) return null;
   var track = j === YL(m) ? 1 : -1;
-  if (railHidden(i, j)) return null;
+  if (railDeck(i, j)) return isWater(i, j) ? { g: 'water' } : corridor(i, j) || inZone(i + 0.5, j + 0.5) ? null : { g: 'grass' };
   var portal = railHidden(i - 1, j) ? -1 : railHidden(i + 1, j) ? 1 : 0;
-  return { g: isWater(i, j) ? 'water' : 'rail', rail: track, portal: portal };
+  return { g: 'rail', rail: track, portal: portal };
 }
-function drawRails(g, Pt, info, j) {                          // ballast, sleepers and two rails, or a trestle deck over water
-  var k, wet = info.g === 'water';
-  if (wet) { quad(g, Pt, 0, 1, 0.1, 0.9, '#4a3222'); seg3(g, Pt, [0, 0.9, 0], [1, 0.9, 0], '#8a6a48', 2); }
-  else quad(g, Pt, 0, 1, 0.08, 0.92, '#5c4a3a');
+function drawRailDeck(g, ox, oy, Pt, d, i, j) {
+  var z0 = d.z0, z1 = d.z1, mid = (z0 + z1) / 2, k = Math.round((i + 0.5 - HOX) / HS);
+  if (mod(i, 3) === 0 && mid > 9 && xLineAt(i) === null && Math.abs(i + 0.5 - hx(k)) > 3) box(g, ox, oy, 0.4, 0.6, 0.3, 0.7, 0, mid - 6, PIL, { noTop: true, nostroke: true });
+  poly(g, [Pt(0, 0.92, z0 - 6), Pt(1, 0.92, z1 - 6), Pt(1, 0.92, z1), Pt(0, 0.92, z0)], DECK.left, true);
+  poly(g, [Pt(0, 0.08, z0), Pt(1, 0.08, z1), Pt(1, 0.92, z1), Pt(0, 0.92, z0)], '#4a3222', true);
+  for (var q = 0; q < 5; q++) { var a = 0.05 + q * 0.2, za = z0 + (z1 - z0) * a; poly(g, [Pt(a, 0.2, za), Pt(a + 0.08, 0.2, za), Pt(a + 0.08, 0.8, za), Pt(a, 0.8, za)], '#2c1c10'); }
+  [0.33, 0.67].forEach(function (v) { seg3(g, Pt, [0, v, z0 + 0.5], [1, v, z1 + 0.5], 'rgba(235,205,160,.9)', 1.2); });
+  var edge = j === YL(d.m) ? 0.92 : 0.08;                     // a girder rail along the outer side of each track
+  seg3(g, Pt, [0, edge, z0 + 5], [1, edge, z1 + 5], 'rgba(255,205,140,.8)', 1.2); seg3(g, Pt, [0.5, edge, mid], [0.5, edge, mid + 5], '#8a6a48', 1);
+}
+function drawRails(g, Pt, info, j) {                          // ballast, sleepers and two rails
+  var k;
+  quad(g, Pt, 0, 1, 0.08, 0.92, '#5c4a3a');
   for (k = 0; k < 5; k++) quad(g, Pt, 0.05 + k * 0.2, 0.13 + k * 0.2, 0.2, 0.8, '#2c1c10');
   [0.33, 0.67].forEach(function (v) { seg3(g, Pt, [0, v, 0], [1, v, 0], 'rgba(235,205,160,.9)', 1.2); });
 }
-function drawCrossing(g, Pt) { [0.33, 0.67].forEach(function (v) { seg3(g, Pt, [0, v, 0], [1, v, 0], 'rgba(235,205,160,.9)', 1.2); }); }
 function drawPortal(g, ox, oy, side) {
   var a = side < 0 ? 0 : 0.8;
   box(g, ox, oy, a, a + 0.2, 0, 0.14, 0, 34, STONE_); box(g, ox, oy, a, a + 0.2, 0.86, 1, 0, 34, STONE_); box(g, ox, oy, a, a + 0.2, 0, 1, 34, 44, STONE_);
@@ -42,17 +65,6 @@ function eachTrain(track, t, lo, hi, fn) {                    // trains whose ca
   var off = track * RAIL_V * t + (track > 0 ? 0 : 63);
   var k0 = Math.floor((lo - off) / RAIL_GAP) - 1, k1 = Math.floor((hi - off) / RAIL_GAP) + 1;
   for (var k = k0; k <= k1; k++) fn(trainAt(track, k), off + k * RAIL_GAP);
-}
-function railBlocked(x, t) {                                  // is a train at, or about to reach, the crossing at x
-  var hit = false;
-  [1, -1].forEach(function (track) {
-    eachTrain(track, t, x - 40, x + 40, function (T, nose) {
-      var tail = nose - track * T.n * CAR_L, ahead = (x - nose) * track;
-      if (ahead > -1.5 && ahead < 9) hit = true;
-      if ((x - tail) * track >= -1.5 && ahead <= 0) hit = true;
-    });
-  });
-  return hit;
 }
 function railCarSprite(kind, track, col) {
   return actorSprite('rc|' + kind + '|' + track + '|' + col, 100, 76, 50, 46, function (g) {
@@ -81,23 +93,10 @@ function emitRail(view, t, items) {
           if (x < view.imin || x > view.imax || railHidden(Math.floor(x), row)) continue;
           var kind = c === 0 || (T.freight && T.n > 15 && c === 1) ? 'loco' : !T.freight ? 'coach' : goods[(block + Math.floor(c / 4)) % 4];
           var col = kind === 'loco' ? mod(T.k, 4) : Math.floor(hash(T.k * 31 + c, track, 343) * 6), y = row + 0.5;
-          items.push([Math.floor(x + 0.4) + row + 0.93, railCarSprite(kind, track, col), (x - y) * TW / 2, (x + y) * TH / 2]);
+          var z = railZ(x, m);
+          items.push([Math.floor(x + 0.4) + row + (z > 1 ? 0.99 + z / 200 : 0.93), railCarSprite(kind, track, col), (x - y) * TW / 2, (x + y) * TH / 2 - z]);
         }
       });
     });
-    for (var n = xIdx(view.imin); XL(n) <= view.imax; n++) if (artX(n) && degree(n, m) > 0) emitGates(items, XL(n), j, railBlocked(XL(n), t), t);
   }
-}
-function emitGates(items, x, y, shut, t) {
-  var frame = shut ? 1 + (Math.floor(t * 3) & 1) : 0;
-  [[x - 0.92, y - 1.12, 1], [x + 0.92, y + 1.12, -1]].forEach(function (q) {
-    var A = actorSprite('gate|' + frame + '|' + q[2], 90, 80, 45, 56, function (g) {
-      var Pt = mkP(45, 56), k;
-      box(g, 45, 56, -0.04, 0.04, -0.04, 0.04, 0, 20, DARK, NS);
-      if (frame) for (k = 0; k < 6; k++) seg3(g, Pt, [q[2] * k * 0.15, 0, 9], [q[2] * (k + 1) * 0.15, 0, 9], k % 2 ? '#f4ead8' : '#e0402c', 2.6);
-      else seg3(g, Pt, [0, 0, 9], [q[2] * 0.12, 0, 34], '#f4ead8', 2.4);
-      var p = Pt(0, 0, 22); glow(g, p[0] + (frame === 2 ? 3 : -3), p[1], 7, frame ? '255,70,50' : '120,255,170', 0.85);
-    });
-    items.push([Math.floor(q[0]) + Math.floor(q[1]) + 0.95, A, (q[0] - q[1]) * TW / 2, (q[0] + q[1]) * TH / 2]);
-  });
 }

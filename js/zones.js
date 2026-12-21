@@ -1,22 +1,7 @@
 'use strict';
 /* Suburbs and industry: how those blocks are filled and what their pieces look like. */
 function fillSuburb(grid, W, H, rng) {
-  var church = rng() < 0.1, shops = rng() < 0.14, x, y;
-  for (x = 0; x < W; x++) for (y = 0; y < H; y++) {
-    var front = x === 0 || x === W - 1 ? 'x' : y === 0 || y === H - 1 ? 'y' : null, u = rng(), o;
-    var back = !front && y % 3 === 1 && x % 3 !== 0 && u < 0.8;           // a second and third row of houses along garden paths
-    if (!front && y % 3 === 0 && y > 1 && y < H - 2) o = { g: 'grass', deco: u < 0.12 ? 'flowers' : null, uv: x % 5 };
-    else if (back) o = { g: 'grass', house: { h: rng() < 0.3 ? 2 : 1, roof: Math.floor(rng() * 5), wall: Math.floor(rng() * 5), axis: 'y', garage: false, chim: rng() < 0.5 } };
-    else if (front && u < 0.85 && ((front === 'x' ? y : x) % 3 !== 2)) o = { g: 'grass', house: { h: rng() < 0.35 ? 2 : 1, roof: Math.floor(rng() * 5), wall: Math.floor(rng() * 5), axis: front, garage: rng() < 0.5, chim: rng() < 0.5 } };
-    else if (front) o = { g: 'pave', deco: rng() < 0.3 ? 'parked' : null, rot: front === 'x' };
-    else if (u < 0.34) o = { g: 'grass', deco: 'tree', tv: Math.floor(rng() * 3) };
-    else if (u < 0.4) o = { g: 'grass', garden: 'pool' };
-    else if (u < 0.46) o = { g: 'grass', garden: 'shed' };
-    else if (u < 0.55) o = { g: 'grass', deco: 'flowers', uv: Math.floor(rng() * 5) };
-    else if (u < 0.58) o = { g: 'grass', deco: 'picnic', uv: Math.floor(rng() * 3) };
-    else o = { g: 'grass' };
-    grid[y * W + x] = o;
-  }
+  var church = rng() < 0.14, shops = rng() < 0.16, x, y;
   if ((church || shops) && W >= 5 && H >= 4) {
     var par = { x: 1, y: 1, w: Math.min(W - 2, 6), h: Math.min(H - 2, 3) };
     for (x = 0; x < par.w; x++) for (y = 0; y < par.h; y++) grid[(par.y + y) * W + par.x + x] = { g: 'pave', deco: y === par.h - 1 ? 'parked' : null };
@@ -48,21 +33,27 @@ function fillWorks(grid, W, H, rng) {
 }
 
 var HOUSEW = ['#e8d8b8', '#c8785a', '#8fb0b8', '#d9b36a', '#a8b890'].map(colorSet), HOUSER = ['#8a3a24', '#3a4a58', '#4a6a4a', '#6a4a3a', '#a85a30'].map(colorSet);
-function drawHouse(g, ox, oy, Pt, h, rng) {
-  var J = h.axis === 'x', hh = h.h * FH * 1.15, a0 = J ? 0.24 : 0.14, a1 = J ? 0.76 : 0.86, b0 = J ? 0.14 : 0.24, b1 = J ? 0.86 : 0.76, wall = HOUSEW[h.wall], roof = HOUSER[h.roof];
-  box(g, ox, oy, a0, a1, b0, b1, 0, hh, wall, { win: 'win', litp: 0.45, rng: rng, cols: 2 });
-  var e = 0.04, rr = FH * 1.2, A0 = a0 - e, A1 = a1 + e, B0 = b0 - e, B1 = b1 + e;
-  if (J) { var am = (a0 + a1) / 2;
-    poly(g, [Pt(A0, B0, hh), Pt(am, B0, hh + rr), Pt(am, B1, hh + rr), Pt(A0, B1, hh)], roof.left, true);
-    poly(g, [Pt(a0, b1, hh), Pt(a1, b1, hh), Pt(am, b1, hh + rr)], wall.left, true);
-    poly(g, [Pt(am, B0, hh + rr), Pt(A1, B0, hh), Pt(A1, B1, hh), Pt(am, B1, hh + rr)], roof.top, true);
-  } else { var bm = (b0 + b1) / 2;
-    poly(g, [Pt(A0, B0, hh), Pt(A0, bm, hh + rr), Pt(A1, bm, hh + rr), Pt(A1, B0, hh)], roof.left, true);
-    poly(g, [Pt(a1, b0, hh), Pt(a1, b1, hh), Pt(a1, bm, hh + rr)], wall.right, true);
-    poly(g, [Pt(A0, bm, hh + rr), Pt(A0, B1, hh), Pt(A1, B1, hh), Pt(A1, bm, hh + rr)], roof.top, true);
-  }
-  if (h.chim) box(g, ox, oy, 0.6, 0.68, 0.34, 0.42, hh + rr * 0.4, hh + rr + 6, HOUSER[0], NS);
-  if (h.garage) box(g, ox, oy, J ? a1 : 0.16, J ? a1 + 0.16 : 0.4, J ? 0.16 : b1, J ? 0.4 : b1 + 0.16, 0, FH * 0.8, wall);
+function drawHouse(g, ox, oy, Pt, h, rng) {                   // a gabled house turned to any angle
+  var cx = 0.5 + h.dx, cy = 0.5 + h.dy, L = 0.36, W = 0.23, ux = Math.cos(h.ang), uy = Math.sin(h.ang), hh = h.h * FH * 1.15, rr = FH * 1.2, wall = HOUSEW[h.wall], roof = HOUSER[h.roof];
+  function at(a, b, z) { return Pt(cx + ux * a - uy * b, cy + uy * a + ux * b, z); }
+  function face(x, y) { return x + y > 0; }                  // turned towards the viewer
+  function shade(x, y, c) { return Math.abs(y) > Math.abs(x) ? c.left : c.right; }
+  var sides = [[L, -W, L, W, ux, uy], [L, W, -L, W, -uy, ux], [-L, W, -L, -W, -ux, -uy], [-L, -W, L, -W, uy, -ux]];
+  if (h.garage) { var gx = cx - ux * (L + 0.12), gy = cy - uy * (L + 0.12); box(g, ox, oy, gx - 0.11, gx + 0.11, gy - 0.11, gy + 0.11, 0, FH * 0.8, wall); }
+  sides.forEach(function (f) {
+    if (!face(f[4], f[5])) return;
+    poly(g, [at(f[0], f[1], 0), at(f[2], f[3], 0), at(f[2], f[3], hh), at(f[0], f[1], hh)], shade(f[4], f[5], wall), true);
+    for (var fl = 0; fl < h.h; fl++) [0.2, 0.62].forEach(function (t) {
+      var a0 = f[0] + (f[2] - f[0]) * t, b0 = f[1] + (f[3] - f[1]) * t, a1 = f[0] + (f[2] - f[0]) * (t + 0.18), b1 = f[1] + (f[3] - f[1]) * (t + 0.18), z = fl * FH * 1.15;
+      poly(g, [at(a0, b0, z + 3), at(a1, b1, z + 3), at(a1, b1, z + 8), at(a0, b0, z + 8)], rng() < 0.45 ? '#ffd98a' : '#3a2416');
+    });
+  });
+  [1, -1].forEach(function (e) { if (face(ux * e, uy * e)) poly(g, [at(e * L, -W, hh), at(e * L, W, hh), at(e * L, 0, hh + rr)], shade(ux * e, uy * e, wall), true); });
+  var near = face(-uy, ux) ? 1 : -1;
+  [-near, near].forEach(function (s2) {
+    poly(g, [at(-L - 0.04, s2 * (W + 0.05), hh), at(L + 0.04, s2 * (W + 0.05), hh), at(L + 0.04, 0, hh + rr), at(-L - 0.04, 0, hh + rr)], s2 === near ? roof.top : roof.left, true);
+  });
+  if (h.chim) { var q = [cx + ux * 0.14, cy + uy * 0.14]; box(g, ox, oy, q[0] - 0.035, q[0] + 0.035, q[1] - 0.035, q[1] + 0.035, hh + rr * 0.5, hh + rr + 6, HOUSER[0], NS); }
 }
 function drawGarden(g, ox, oy, Pt, kind) {
   if (kind === 'pool') { quad(g, Pt, 0.18, 0.82, 0.24, 0.76, '#d8c0a0'); quad(g, Pt, 0.24, 0.76, 0.3, 0.7, '#2cb8d0'); box(g, ox, oy, 0.1, 0.22, 0.6, 0.72, 0, 4, AMBER, NS); }

@@ -175,7 +175,7 @@ function drawFlatRibbons(g, Pt, list, i, j) {
     var a = p.a, b = p.b, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * (p.w / 2 + extra), ny = dx / l * (p.w / 2 + extra), ex = dx / l * 0.05, ey = dy / l * 0.05;
     return [Pt(a[0] - ex + nx - i, a[1] - ey + ny - j, 0), Pt(b[0] + ex + nx - i, b[1] + ey + ny - j, 0), Pt(b[0] + ex - nx - i, b[1] + ey - ny - j, 0), Pt(a[0] - ex - nx - i, a[1] - ey - ny - j, 0)];
   }
-  list.forEach(function (p) { poly(g, quadOf(p, 0.13), p.cls === 'city' ? GROUND.walk : '#b89674', true); });
+  list.forEach(function (p) { poly(g, quadOf(p, p.w < 1 ? 0.08 : 0.13), p.cls === 'city' ? GROUND.walk : '#b89674', true); });
   list.forEach(function (p) { poly(g, quadOf(p, 0.02), ASPH, true); });
   g.lineWidth = 0.9;
   list.forEach(function (p) {
@@ -224,7 +224,6 @@ function drawGround(g, Pt, info, i, j, rng, ribs) {
     else { g.strokeStyle = 'rgba(240,170,100,.14)'; g.lineWidth = 1; g.beginPath(); var a0 = Pt(0, 0.5, 0), a1 = Pt(1, 0.5, 0), a2 = Pt(0.5, 0, 0), a3 = Pt(0.5, 1, 0); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.moveTo(a2[0], a2[1]); g.lineTo(a3[0], a3[1]); g.stroke(); }
   }
   if (ribs.length) drawFlatRibbons(g, Pt, ribs, i, j);
-  if (info.crossing) drawCrossing(g, Pt);
   /* shorelines: surf where the sea meets sand, a stone lip where it meets anything built, a soft bank on grass */
   if (gk !== 'water') {
     var sides = [[i + 1, j, [1, 0], [1, 1]], [i, j + 1, [0, 1], [1, 1]], [i - 1, j, [0, 0], [0, 1]], [i, j - 1, [0, 0], [1, 0]]];
@@ -252,6 +251,11 @@ function drawRaised(g, ox, oy, Pt, list, i, j) {
   for (di = -1; di <= 1; di++) for (dj = -1; dj <= 1; dj++) { var r = ribbonsAt(i + di, j + dj); near.push.apply(near, r.e); near.push.apply(near, r.g); }
   list.sort(function (a, b) { return a.z - b.z || (a.a[0] + a.a[1]) - (b.a[0] + b.a[1]); });
   function geo(p) { var a = p.a, b = p.b, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * p.w / 2, ny = dx / l * p.w / 2, ex = dx / l * 0.03, ey = dy / l * 0.03; return { nx: nx, ny: ny, A: [a[0] - ex - i, a[1] - ey - j], B: [b[0] + ex - i, b[1] + ey - j], za: a[2], zb: b[2] }; }
+  list.forEach(function (p) {                                   // a bridge over water stands on broad stone piers, set out to the near side
+    if (!p.wet || p.cls === 'ramp' || p.z < 6 || p.n % 8 !== 3) return;
+    var q = geo(p), s = q.nx + q.ny > 0 ? 1 : -1, mx = (q.A[0] + q.B[0]) / 2 + q.nx * s * 0.9, my = (q.A[1] + q.B[1]) / 2 + q.ny * s * 0.9;
+    box(g, ox, oy, mx - 0.13, mx + 0.13, my - 0.13, my + 0.13, 0, p.z - 3, STONE_, NS);
+  });
   list.forEach(function (p) {                                   // piers first, under everything
     if (p.n % 7 !== 3 || p.z < 11 || p.cls === 'ramp' && p.n % 14 !== 3) return;
     var mx = (p.a[0] + p.b[0]) / 2, my = (p.a[1] + p.b[1]) / 2, under = ribbonsAt(Math.floor(mx), Math.floor(my)).g, rc = roadCell(Math.floor(mx), Math.floor(my));
@@ -273,8 +277,8 @@ function drawRaised(g, ox, oy, Pt, list, i, j) {
       var ph = p.z > 1.5 || p.wet ? 4 : 0; if (!ph) return;
       poly(g, [Pt(ax, ay, q.za), Pt(bx, by, q.zb), Pt(bx, by, q.zb + ph), Pt(ax, ay, q.za + ph)], (q.nx + q.ny) * s > 0 ? '#9a7656' : '#6a4a32', true);
       seg3(g, Pt, [ax, ay, q.za + ph], [bx, by, q.zb + ph], 'rgba(255,218,165,.8)', 1.1);
-      if (p.over === 3) {                                       // an arch and its hangers across the river
-        var arch = function (n) { var u = (n + 0.5) / 28, v = (u - 0.5) / 0.46; return Math.max(0, 1 - v * v) * 34; }, h0 = arch(p.n), h1 = arch(p.n + 1);
+      if (p.over === 3 || p.wet && p.cls === 'hw' && p.z > 12) {  // an arch and its hangers across the water
+        var arch = function (n) { var u = (mod(n, 28) + 0.5) / 28, v = (u - 0.5) / 0.46; return Math.max(0, 1 - v * v) * 34; }, h0 = arch(p.n), h1 = arch(p.n + 1);
         if (h0 > 1 || h1 > 1) { seg3(g, Pt, [ax, ay, q.za + h0], [bx, by, q.zb + h1], '#ffcf8a', 2); if (p.n % 2 === 0) seg3(g, Pt, [ax, ay, q.za], [ax, ay, q.za + h0], 'rgba(255,205,140,.65)', 0.8); }
       }
     });
@@ -288,8 +292,8 @@ function mountColumn(g, ox, oy, Pt, i, j, rng) {
   var rock = h < 6 ? colorSet(u < 0.5 ? '#2f6e46' : '#357a4a') : h < 13 ? colorSet(u < 0.5 ? '#8a6a48' : '#7d5d42') : colorSet(u < 0.5 ? '#9a8272' : '#8a7468');
   box(g, ox, oy, 0, 1, 0, 1, 0, hp, rock, { nostroke: true, hideL: mountH(i, j + 1) * FH, hideR: mountH(i + 1, j) * FH });
   if (h >= 17) { box(g, ox, oy, 0, 1, 0, 1, hp, hp + 3, colorSet('#efe6da'), NS); if (u < 0.45) cone(g, ox, oy, [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], [0.4 + rng() * 0.2, 0.4 + rng() * 0.2], hp + 3, hp + FH * 2.4, colorSet('#f4ede4')); }
-  else if (h >= 10) { if (u < 0.35) cone(g, ox, oy, [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]], [0.3 + rng() * 0.4, 0.3 + rng() * 0.4], hp, hp + FH * (1 + rng() * 2), rock); else if (u < 0.55) pine(g, ox, oy, 0.5, 0.5, 0.7, hp); }
-  else { if (u < 0.6) pine(g, ox, oy, 0.25 + rng() * 0.3, 0.25 + rng() * 0.3, 0.8, hp); if (u < 0.3) pine(g, ox, oy, 0.72, 0.68, 0.7, hp); }
+  else if (h >= 10) { if (u < 0.35) cone(g, ox, oy, [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]], [0.3 + rng() * 0.4, 0.3 + rng() * 0.4], hp, hp + FH * (1 + rng() * 2), rock); else if (u < 0.55 && !besideTrack(i, j)) pine(g, ox, oy, 0.5, 0.5, 0.7, hp); }
+  else if (!besideTrack(i, j)) { if (u < 0.6) pine(g, ox, oy, 0.25 + rng() * 0.3, 0.25 + rng() * 0.3, 0.8, hp); if (u < 0.3) pine(g, ox, oy, 0.72, 0.68, 0.7, hp); }
   if (u > 0.9985 && h > 8) { prism(g, ox, oy, ngon(0.5, 0.5, 0.4, 10, 0), hp, hp + FH * 1.4, WHITE, { win: 'win', litp: 0.8, rng: rng }); drawCrown(g, ox, oy, Pt, { top: 'dome', tc: 4 }, hp + FH * 1.4); }
 }
 function drawStanding(g, ox, oy, Pt, info, i, j, rng) {
@@ -354,12 +358,12 @@ function makeCell(i, j) {
     var top = info.deco === 'jetway' ? 30 : info.g === 'mount' ? mountH(i, j) * FH + 50 : info.h ? (info.h + capFl) * FH + (info.top || info.chim ? 80 : info.roof === 6 ? 70 : info.hangar != null ? 30 : 36) : info.feat === 'tower' ? 140 : info.feat ? 110 : info.deco === 'kite' ? 90 : info.cont ? 40 : info.crane ? 92 : info.yacht ? 52 : info.works ? 170 : info.house ? 56 : 50;
     res.o = bakeCell(i, j, 'o', top, 0, info.feat || info.deco === 'plane' || info.crane, function (g, ox, oy, Pt) { drawStanding(g, ox, oy, Pt, info, i, j, rng); });
   }
-  var mt = metroCell(i, j);
-  if (rb.e.length || mt) {
-    var z = 0; rb.e.forEach(function (p) { z = Math.max(z, p.z); }); if (mt) z = Math.max(z, mt.z);
-    var et = Math.max(z + 52, mt ? mt.z + 40 : 0, rb.e.some(function (p) { return p.over === 3; }) ? 60 : 0);
+  var mt = metroCell(i, j), rd = railDeck(i, j);
+  if (rb.e.length || mt || rd) {
+    var z = 0; rb.e.forEach(function (p) { z = Math.max(z, p.z); }); if (mt) z = Math.max(z, mt.z); if (rd) z = Math.max(z, rd.z);
+    var et = Math.max(z + 52, mt ? mt.z + 48 : 0, rb.e.some(function (p) { return p.over === 3 || p.wet; }) ? 72 : 0);
     res.z = z;
-    res.el = bakeCell(i, j, 'e', et, 0, true, function (g, ox, oy, Pt) { if (rb.e.length) drawRaised(g, ox, oy, Pt, rb.e, i, j); if (mt) drawMetro(g, ox, oy, Pt, mt, i, j); });
+    res.el = bakeCell(i, j, 'e', et, 0, true, function (g, ox, oy, Pt) { if (rd) drawRailDeck(g, ox, oy, Pt, rd, i, j); if (rb.e.length) drawRaised(g, ox, oy, Pt, rb.e, i, j); if (mt) drawMetro(g, ox, oy, Pt, mt, i, j); });
   }
   return res;
 }
