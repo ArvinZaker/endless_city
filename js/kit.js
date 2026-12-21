@@ -37,10 +37,16 @@ function drawWindows(g, o, face, org, ux, uy, ya, yb) {
   g.save(); g.setTransform(q * ux, q * uy, 0, -q, q * org[0], q * org[1]);
   for (var f = f0; f < f1; f++) {
     if (o.win === 'band') { g.fillStyle = (f % 2) ? 'rgba(20,9,4,.5)' : 'rgba(255,200,120,.16)'; g.fillRect(0.02, f * FH + FH * 0.3, 0.96, FH * 0.4); continue; }
-    for (var c = 0; c < cols; c++) {
+    var ws = o.ws | 0;
+    if (ws === 2) { g.fillStyle = rng() < (o.litp || 0.1) * 1.3 ? 'rgba(255,214,140,.92)' : 'rgba(30,14,8,.62)'; g.fillRect(0.03, f * FH + FH * 0.24, 0.94, FH * 0.46); continue; }      // ribbon
+    var nc = ws === 1 ? 5 : ws === 4 ? 2 : cols;
+    for (var c = 0; c < nc; c++) {
       var lit = rng() < (o.litp || 0.1);
       g.fillStyle = lit ? 'rgba(255,' + (196 + Math.floor(rng() * 40)) + ',' + (110 + Math.floor(rng() * 50)) + ',' + (face === 0 ? 1 : 0.85) + ')' : (face === 0 ? 'rgba(48,22,10,.62)' : 'rgba(22,9,4,.66)');
-      g.fillRect((c + 0.18) / cols, f * FH + FH * 0.26, 0.64 / cols, FH * 0.5);
+      if (ws === 1) g.fillRect((c + 0.3) / nc, f * FH + FH * 0.1, 0.4 / nc, FH * 0.8);                  // lancets
+      else if (ws === 3) { g.fillRect((c + 0.24) / nc, f * FH + FH * 0.16, 0.52 / nc, FH * 0.5); g.fillRect((c + 0.38) / nc, f * FH + FH * 0.66, 0.24 / nc, FH * 0.18); }   // arched
+      else if (ws === 4) { g.fillRect((c + 0.1) / nc, f * FH + FH * 0.18, 0.36 / nc, FH * 0.64); g.fillRect((c + 0.54) / nc, f * FH + FH * 0.18, 0.36 / nc, FH * 0.64); }   // paired
+      else g.fillRect((c + 0.18) / nc, f * FH + FH * 0.26, 0.64 / nc, FH * 0.5);
     }
   }
   if (o.piers) { g.fillStyle = 'rgba(255,214,160,.2)'; for (var c2 = 0; c2 <= cols; c2++) g.fillRect(Math.min(0.985, c2 / cols), f0 * FH, 0.016, (f1 - f0) * FH); }
@@ -141,6 +147,12 @@ function pickOrn(h, rng, row) {
   if (h >= 7 && rng() < 0.2) o.push('turret');
   if (h >= 5 && h <= 16 && rng() < 0.2) o.push('gable');
   if (h >= 4 && h <= 12 && rng() < 0.2) o.push('bay');
+  if (h >= 7 && rng() < 0.28) o.push('fins');
+  if (h >= 6 && rng() < 0.22) o.push('quoins');
+  if (h >= 8 && rng() < 0.2) o.push('gargoyle');
+  if (h >= 4 && rng() < 0.2) o.push('arcade');
+  if (h >= 5 && h <= 18 && rng() < 0.1) o.push('sign');
+  if (h >= 10 && rng() < 0.25) o.push('belt');
   return o;
 }
 function drawOrn(g, ox, oy, Pt, info, H, pal, ins, hideL, hideR) {
@@ -167,6 +179,12 @@ function drawOrn(g, ox, oy, Pt, info, H, pal, ins, hideL, hideR) {
   }
   if (has('bay') && nf >= 3 && Lf(FH)) box(g, ox, oy, 0.3, 0.7, a1, a1 + 0.09, FH * 1.0, Math.min(H - FH * 0.5, FH * 4), { top: pal.top, hi: pal.hi, left: pal.left, right: pal.right }, { win: 'win', litp: 0.55, rng: mulberry(seedOf(Math.floor(H), uv, 121)), cols: 2 });
   if (has('stoop') && Lf(0)) { box(g, ox, oy, 0.34, 0.66, a1, a1 + 0.12, 0, FH * 0.55, STONE, { nostroke: true }); box(g, ox, oy, 0.42, 0.58, a1 + 0.001, a1 + 0.13, FH * 0.55, FH * 1.5, { top: '#3a2010', hi: '#6a4a30', left: '#4a2a14', right: '#22120a' }, { nostroke: true }); }
+  if (has('arcade')) for (k = 0; k < 4; k++) { var u = 0.12 + k * 0.2; if (Lf(0)) { box(g, ox, oy, u, u + 0.03, a1, a1 + 0.07, 0, FH * 1.5, STONE, { nostroke: true }); } if (Rt(0)) box(g, ox, oy, a1, a1 + 0.07, u, u + 0.03, 0, FH * 1.5, STONE, { nostroke: true }); if (k === 3) { if (Lf(0)) box(g, ox, oy, a0, a1, a1, a1 + 0.08, FH * 1.5, FH * 1.8, STONE, { nostroke: true }); if (Rt(0)) box(g, ox, oy, a1, a1 + 0.08, a0, a1, FH * 1.5, FH * 1.8, STONE, { nostroke: true }); } }
+  if (has('fins')) [0.08, 0.36, 0.64, 0.92].forEach(function (a) { if (Lf(0)) box(g, ox, oy, a - 0.012, a + 0.012, a1, a1 + 0.028, FH * 2, H + FH * 0.6, STONE, { nostroke: true }); if (Rt(0)) box(g, ox, oy, a1, a1 + 0.028, a - 0.012, a + 0.012, FH * 2, H + FH * 0.6, STONE, { nostroke: true }); });
+  if (has('quoins')) for (f = 0; f < nf; f += 2) { if (Lf(f * FH)) box(g, ox, oy, a1 - 0.08, a1 + 0.014, a1, a1 + 0.014, f * FH, f * FH + FH, STONE, { nostroke: true }); if (Rt(f * FH)) box(g, ox, oy, a1, a1 + 0.014, a1 - 0.08, a1, f * FH, f * FH + FH, STONE, { nostroke: true }); }
+  if (has('belt') && nf >= 8) { var by = Math.floor(nf / 2) * FH; if (Lf(by)) box(g, ox, oy, a0 - 0.02, a1 + 0.02, a1, a1 + 0.035, by, by + FH * 0.9, STONE, { win: 'win', litp: 0.8, rng: mulberry(17), cols: 4 }); if (Rt(by)) box(g, ox, oy, a1, a1 + 0.035, a0 - 0.02, a1 + 0.02, by, by + FH * 0.9, STONE, { nostroke: true }); }
+  if (has('gargoyle')) { box(g, ox, oy, a1 - 0.03, a1 + 0.13, a1 - 0.03, a1 + 0.03, H - 5, H - 2, STONE, { nostroke: true }); box(g, ox, oy, a0, a0 + 0.05, a1, a1 + 0.14, H - 5, H - 2, STONE, { nostroke: true }); box(g, ox, oy, a1, a1 + 0.14, a0, a0 + 0.05, H - 5, H - 2, STONE, { nostroke: true }); }
+  if (has('sign') && Lf(FH * 2)) { var sc = ['255,90,120', '90,230,255', '255,210,90'][uv % 3], sa = Pt(a1 - 0.14, a1 + 0.05, FH * 2), sb = Pt(a1 - 0.14, a1 + 0.05, Math.min(H - 3, FH * 6)); g.strokeStyle = 'rgb(' + sc + ')'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(sa[0], sa[1]); g.lineTo(sb[0], sb[1]); g.stroke(); glow(g, (sa[0] + sb[0]) / 2, (sa[1] + sb[1]) / 2, 16, sc, 0.4); }
   if (has('crenel')) {
     var ms = []; for (k = 0; k < 5; k++) { var u = 0.06 + k * 0.2; ms.push([a0 + u * (a1 - a0), a0]); ms.push([a0, a0 + u * (a1 - a0)]); ms.push([a0 + u * (a1 - a0), a1 - 0.08]); ms.push([a1 - 0.08, a0 + u * (a1 - a0)]); }
     ms.sort(function (p, q) { return (p[0] + p[1]) - (q[0] + q[1]); });

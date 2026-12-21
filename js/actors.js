@@ -18,7 +18,9 @@ function turned(g, ox, oy, cs, sn, u0, u1, w0, w1, y0, y1, col, o) {
   prism(g, ox, oy, f, y0, y1, col, o);
 }
 function vehicleSprite(v, h) {
-  return actorSprite('v|' + v.k + '|' + h, 72, 56, 36, 36, function (g) {
+  var had = v.spr && v.spr[h]; if (had && !had.e.dead && had.q === ASQ) return had;
+  if (!v.spr) v.spr = [];
+  return v.spr[h] = actorSprite('v|' + v.k + '|' + h, 72, 56, 36, 36, function (g) {
     var an = h / 32 * 6.2832, cs = Math.cos(an), sn = Math.sin(an), L = v.len / 2, k;
     function V(u0, u1, w0, w1, y0, y1, col) { turned(g, 36, 36, cs, sn, u0, u1, w0, w1, y0, y1, col); }
     function lamps(u, w, col) { [-w, w].forEach(function (s) { var x = u * cs - s * sn, y = u * sn + s * cs; if (x + y < -0.06) return; var p = [36 + (x - y) * TW / 2, 36 + (x + y) * TH / 2 - 2.4]; g.fillStyle = col.top; g.fillRect(p[0] - 1, p[1] - 1, 2, 1.6); }); }
@@ -36,24 +38,33 @@ function vehicleSprite(v, h) {
 
 /* ----- people: strolling the pavement between two corners, or ambling about squares, parks and beaches ----- */
 var PEDC = ['#3a3f4a', '#6a3a2a', '#2a4a6a', '#a03a3a', '#d8d0c0', '#c89040', '#4a6a3a'].map(colorSet), SKIN = ['#e8b890', '#c88a5c', '#8a5a3a', '#5a3a28'].map(colorSet);
+var pedSpr = [];
 function emitPed(items, x, y, ci, si, lift) {
-  var A = actorSprite('p|' + ci + '|' + si, 24, 40, 12, 28, function (g) { box(g, 12, 12, 0.47, 0.53, 0.47, 0.53, 0, FH * 0.62, PEDC[ci], NS); box(g, 12, 12, 0.478, 0.522, 0.478, 0.522, FH * 0.62, FH * 0.86, SKIN[si], NS); });
+  var A = pedSpr[ci * 4 + si]; if (!A || A.e.dead || A.q !== ASQ) A = pedSpr[ci * 4 + si] = actorSprite('p|' + ci + '|' + si, 24, 40, 12, 28, function (g) { box(g, 12, 12, 0.47, 0.53, 0.47, 0.53, 0, FH * 0.62, PEDC[ci], NS); box(g, 12, 12, 0.478, 0.522, 0.478, 0.522, FH * 0.62, FH * 0.86, SKIN[si], NS); });
   items.push([Math.floor(x) + Math.floor(y) + 0.88, A, (x - 0.5 - (y - 0.5)) * TW / 2, (x - 0.5 + y - 0.5) * TH / 2 - (lift || 0)]);
+}
+function strollers(i, j, info) {                              // eight numbers a person: way, span, start, speed, from, across, coat, skin
+  var out = [];
+  for (var w = 0; w < info.walks.length; w++) {
+    var wk = info.walks[w], J = wk.kind === 'j', lane = J ? i : j, a0, len;
+    if (J) { var m = yIdx(j); a0 = YL(m) + 1; len = YL(m + 1) - 1 - a0; } else { var n = xIdx(i); a0 = XL(n) + 1; len = XL(n + 1) - 1 - a0; }
+    if (len < 2) continue;
+    var count = Math.floor(len * (0.18 + 0.35 * district(i, j)));
+    for (var k = 0; k < count; k++) {
+      var id = lane * 4 + wk.side, cross = (J ? i : j) + wk.c + (hash(id, a0 + k, 53) - 0.5) * 0.06;
+      out.push(J, len - 0.4, hash(id, a0 + k, 51) * len * 2, 0.3 + 0.25 * hash(id, a0 + k, 52), a0 + 0.2, cross, hash(id, a0 + k, 54) * PEDC.length | 0, hash(id, a0 + k, 55) * SKIN.length | 0);
+    }
+  }
+  return out;
 }
 function emitPeds(items, i, j, info, t) {
   if (reduce || !CFG.peds || S < 0.75) return;
   if (info.walks && info.road !== 'x') {
-    for (var w = 0; w < info.walks.length; w++) {
-      var wk = info.walks[w], J = wk.kind === 'j', lane = J ? i : j, a0, len;
-      if (J) { var m = yIdx(j); a0 = YL(m) + 1; len = YL(m + 1) - 1 - a0; } else { var n = xIdx(i); a0 = XL(n) + 1; len = XL(n + 1) - 1 - a0; }
-      if (len < 2) continue;
-      var count = Math.floor(len * (0.18 + 0.35 * district(i, j)));
-      for (var k = 0; k < count; k++) {
-        var lid = lane * 4 + wk.side, u = mod(hash(lid, a0 + k, 51) * len * 2 + t * (0.3 + 0.25 * hash(lid, a0 + k, 52)), (len - 0.4) * 2); if (u > len - 0.4) u = (len - 0.4) * 2 - u;
-        var pos = a0 + 0.2 + u; if (Math.floor(pos) !== (J ? j : i)) continue;
-        var cross = (J ? i : j) + wk.c + (hash(lid, a0 + k, 53) - 0.5) * 0.06;
-        emitPed(items, J ? cross : pos, J ? pos : cross, hash(lid, a0 + k, 54) * PEDC.length | 0, hash(lid, a0 + k, 55) * SKIN.length | 0);
-      }
+    var P = info.folk || (info.folk = strollers(i, j, info));
+    for (var p = 0; p < P.length; p += 8) {
+      var span = P[p + 1], u = (P[p + 2] + t * P[p + 3]) % (span * 2); if (u > span) u = span * 2 - u;
+      var pos = P[p + 4] + u, J = P[p]; if (Math.floor(pos) !== (J ? j : i)) continue;
+      emitPed(items, J ? P[p + 5] : pos, J ? pos : P[p + 5], P[p + 6], P[p + 7]);
     }
   } else if (info.deco === 'net') {
     for (var pq = 0; pq < 4; pq++) { var side = pq < 2 ? 0.25 : 0.75, al = pq % 2 ? 0.32 : 0.68; emitPed(items, i + side, j + al, (pq + 3) % PEDC.length, pq & 3, Math.abs(Math.sin(t * 2.6 + pq * 1.7 + hash(i, j, 66) * 6)) * 5); }
@@ -148,20 +159,18 @@ function emitShips(view, items) {
   }
 }
 
-/* ----- planes. Each airport flies a cycle: one jet lands on the north runway and taxis in, another taxis out and takes off from the south one.
-   Where each is depends only on the time. ----- */
-var PCYC = 56;
-function along(keys, t) {                                        // keys [time, x, y, z]
+/* ----- planes. Each airport has two jets that are never out of the picture: each lands on the north runway, taxis to its own free stand,
+   waits at the gate, pushes back, taxis out and takes off from the south runway. Where each is depends only on the time. ----- */
+var PCYC = 96;
+function along(keys, t) {                                        // keys [time, x, y, z, nose x, nose y]; the nose follows the movement unless given
   if (t < keys[0][0] || t > keys[keys.length - 1][0]) return null;
-  for (var k = 0; k < keys.length - 1; k++) if (t <= keys[k + 1][0]) { var a = keys[k], b = keys[k + 1], f = (t - a[0]) / (b[0] - a[0] || 1); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f, b[1] - a[1], b[2] - a[2]]; }
+  for (var k = 0; k < keys.length - 1; k++) if (t <= keys[k + 1][0]) { var a = keys[k], b = keys[k + 1], f = (t - a[0]) / (b[0] - a[0] || 1); return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f, a[4] !== undefined ? a[4] : b[1] - a[1], a[5] !== undefined ? a[5] : b[2] - a[2]]; }
   return null;
 }
-function flights(r) {
-  var x = r.x0, y = r.y0;
-  return [
-    [[0, x - 90, y + 6, 420], [6, x - 40, y + 6, 190], [11, x - 6, y + 6, 34], [13, x + 6, y + 6, 0], [17, x + 32, y + 6, 0], [22, x + 52, y + 6, 0], [27, x + 59, y + 6, 0], [28, x + 59, y + 8, 0], [34, x + 59, y + 22, 0], [35, x + 57, y + 22, 0], [46, x + 34, y + 22, 0], [52, x + 32, y + 27, 0]],
-    [[14, x + 22, y + 27, 0], [18, x + 22, y + 22, 0], [19, x + 20, y + 22, 0], [27, x + 4, y + 22, 0], [30, x + 4, y + 16, 0], [31, x + 5, y + 16, 0], [36, x + 14, y + 16, 0], [40, x + 34, y + 16, 0], [42, x + 50, y + 16, 24], [47, x + 86, y + 16, 180], [53, x + 140, y + 16, 430]]
-  ];
+function flight(r, gate) {
+  var x = r.x0 + 0.5, y = r.y0, east = r.x0 + (r.x1 - r.x0) - 5, g = x + gate;
+  return [[0, x - 140, y + 6, 430], [8, x - 40, y + 6, 190], [13, x - 6, y + 6, 34], [15, x + 6, y + 6, 0], [19, x + 32, y + 6, 0], [24, east, y + 6, 0], [30, east, y + 22, 0], [40, g, y + 22, 0],
+    [43, g, y + 26.5, 0, 0, 1], [58, g, y + 26.5, 0, 0, 1], [62, g, y + 22, 0], [68, x + 4, y + 22, 0], [70, x + 4, y + 16, 0], [72, x + 8, y + 16, 0], [76, x + 14, y + 16, 0], [80, x + 34, y + 16, 0], [82, x + 50, y + 16, 24], [87, x + 86, y + 16, 180], [95, x + 150, y + 16, 470]];
 }
 function planeSprite(h, col) {
   return actorSprite('plane|' + h + '|' + col, 200, 150, 100, 90, function (g) {
@@ -194,15 +203,18 @@ function emitPlane(view, items, q, col) {
 }
 function emitPlanes(view, items, t) {
   if (reduce || !CFG.planes) return;
-  var k0 = Math.floor((view.imin - HOX) / HS) - 1, k1 = Math.floor((view.imax - HOX) / HS) + 1, l0 = Math.floor((view.jmin - HOY) / HS) - 1, l1 = Math.floor((view.jmax - HOY) / HS) + 1;
+  var k0 = Math.floor((view.imin - HOX) / HS) - 2, k1 = Math.floor((view.imax - HOX) / HS) + 2, l0 = Math.floor((view.jmin - HOY) / HS) - 1, l1 = Math.floor((view.jmax - HOY) / HS) + 1;
   for (var k = k0; k <= k1; k++) for (var l = l0; l <= l1; l++) {
     if (!isAirportSq(k, l)) continue;
-    var F = flights(airportRect(k, l));
-    for (var n = 0; n < F.length; n++) { var q = along(F[n], mod(t + hash(k, l, 320) * PCYC, PCYC)); if (q) emitPlane(view, items, q, mod(k + l + n, 4)); }
+    var r = airportRect(k, l);
+    for (var n = 0; n < 2; n++) { var q = along(flight(r, FREE_GATES[n]), mod(t + hash(k, l, 320) * PCYC + n * PCYC / 2, PCYC)); if (q) emitPlane(view, items, q, mod(k + l + n, 4)); }
   }
-  /* now and then a jet passes high over the city */
-  var P0 = 70, c = Math.floor(t / P0), f = t / P0 - c;
-  if (f < 0.6) { var u = f / 0.6, cx = (view.imin + view.imax) / 2, cy = (view.jmin + view.jmax) / 2, along2 = hash(c, 1, 321) < 0.5, off = (hash(c, 2, 321) - 0.5) * 30, a = -80 + 160 * u; emitPlane(view, items, along2 ? [cx + a, cy + off, 520, 1, 0] : [cx + off, cy + a, 520, 0, 1], c & 3); }
+  /* high above the city, airliners cross along fixed lanes of the sky: they belong to the map, not to the screen */
+  var LANE = 180, APART = 760, V = 13;
+  for (var row = Math.floor((view.jmin - 90) / LANE); row <= Math.floor((view.jmax + 90) / LANE); row++) {
+    var dir = row & 1 ? -1 : 1, y = row * LANE + 40 + hash(row, 2, 321) * 90, off = dir * V * t + hash(row, 1, 321) * APART;
+    for (var c = Math.floor((view.imin - 90 - off) / APART); off + c * APART <= view.imax + 90; c++) if (off + c * APART >= view.imin - 90) emitPlane(view, items, [off + c * APART, y, 520, dir, 0], mod(row + c, 4));
+  }
 }
 
 /* ----- birds and hot-air balloons drift on the overlay ----- */

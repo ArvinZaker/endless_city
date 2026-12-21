@@ -12,11 +12,11 @@ This file is the story of how it was made and why it looks the way it does. If y
 
 ## The scale
 
-One cell is about 15 metres. The street grid sits inside a much larger grid of highways, 112 cells (about 1.7 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Narrow alleys cut many blocks into smaller lots.
+One cell is about 15 metres. The street grid sits inside a much larger grid of highways, spaced 224 cells (about 3.4 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Every street leads somewhere: dead ends and pieces cut off from the rest are removed.
 
 ## How it is drawn
 
-Everything on screen is a sprite. Each cell is drawn once with the 2D canvas and copied into a texture atlas on the GPU, and a frame is a single instanced draw call. The frame has two passes. All the ground goes down first, so a pavement or riverwalk can never be painted over a car. Then everything that stands or moves (towers, decks, cars, ships, trains, planes, people) is sorted back to front and drawn.
+Everything on screen is a sprite. Each cell is drawn once with the 2D canvas and copied into a texture atlas on the GPU, and a frame is a single instanced draw call. The frame has two passes. All the ground goes down first, so a pavement or riverwalk can never be painted over a car. Then everything that stands or moves (towers, decks, cars, ships, trains, planes, people) is sorted back to front and drawn. The camera is applied on the graphics card, so the ground and buildings are listed once and reused until the view moves about six cells past them; only the moving things are redone each frame.
 
 ## The land
 
@@ -28,27 +28,35 @@ Terrain comes first, and the city fits around it.
 - **Great parks**: a lake with rowing boats, meadows, woods, paths, a castle, carousel, gazebo, fountain, ball field, playground, picnics and kites.
 - **Airports**: two runways, taxiways, an apron with jet bridges, terminal, tower, hangars and car park.
 
+## Districts
+
+Downtown is dense towers. Around it are mid-rise streets, then suburbs (houses with gardens, garages, pools, a corner church or a row of shops), and here and there an industrial district: sheds, tank farms, silos, container yards, chimneys, cooling towers and substations.
+
 ## The towers
 
 Plans are modules. A building is a plan (a footprint with heights per cell) plus a small kit of ornaments chosen at random for each cell, so two towers of the same style are rarely the same tower.
 
-Plans: block, art deco, H-shaped, setback with a mast (Empire State), deco crown and needle (Chrysler), bundled tubes (Willis), tapering shaft, slab with wings, cross, terraces, spiral, twin towers with a sky bridge, podium and tower, courtyard block, row houses (terraces with pitched roofs and chimneys), neoclassical hall, gothic cathedral, gothic setback tower, octagonal tower, round tower, pyramid top, church, domed capitol, clock tower, market hall, sawtooth warehouse.
+Plans: block, art deco, H-shaped, setback with a mast (Empire State), deco crown and needle (Chrysler), bundled tubes (Willis), tapering shaft, slab with wings, cross, terraces, spiral, twin towers with a sky bridge, podium and tower, courtyard block, row houses (terraces with pitched roofs and chimneys), neoclassical hall, gothic cathedral, gothic setback tower, octagonal tower, round tower, pyramid top, church, domed capitol, clock tower, market hall, sawtooth warehouse, ziggurat, wedding cake, glass tower, lancet tower, mansard mansion, beacon tower. Windows come as squares, lancets, ribbons, arches or pairs. Crowns include lanterns, mansards, stepped pyramids, needle clusters and helipads.
 
-Ornaments: crenellated parapets, corner turrets with spires, crow-stepped gables, buttresses, stone bands, awnings, balconies, fire escapes, bay windows, stoops. On the roof: water tanks, air-conditioning units, antennas with a red lamp, pools, roof gardens, pinnacles, pitched roofs.
+Ornaments: crenellated parapets, corner turrets with spires, crow-stepped gables, buttresses, stone bands, awnings, balconies, fire escapes, bay windows, stoops, vertical fins, corner stones, gargoyles, ground-floor arcades, neon signs, belt courses. On the roof: water tanks, air-conditioning units, antennas with a red lamp, pools, roof gardens, pinnacles, pitched roofs.
 
 The mood is meant to be old Gotham: lots of verticals, pinnacles and crowns, copper light in the windows.
 
 ## Highways
 
-- They are 112 cells apart, so there is never one on every block, and never two side by side.
+- They run about 3.4 km apart, never side by side, and no street runs alongside them.
 - Each runs in a green corridor with no buildings against it.
 - Some stretches of the super-grid are left out on purpose. Where four arms meet there is a **cloverleaf**, where three meet a **trumpet**, and where two meet the road just bends or runs on. Each interchange keeps a wide area of open green.
-- Halfway between interchanges, slip ramps join the highway to the city streets.
+- Halfway between interchanges there is a plain exit: four slip ramps meet the one cross street, which bridges over the highway. No ramp crosses another road on the way.
 - Ramps are part of the same road network as everything else: a car drives off one road, along the ramp, and merges into the next.
 
 ## The metro
 
 A raised line along one avenue in every highway square, and a crossing line in every other square. Lines never stop: they cross water and highways on their own viaduct, and where a great park, an airport or a high mountain is in the way they ramp down through a portal and carry on underground. A short stretch between two obstacles stays in the tunnel, so there are no stubs. Stations have platforms and canopies; trains have tapered cabs, lit windows and doors, and stop at every station.
+
+## The railway
+
+A double track crosses the city in a cleared strip, separate from the metro. Freight trains carry boxcars, containers, tank wagons and coal hoppers, and passenger trains run between them. Streets cross on the level with barriers that stop the cars.
 
 ## Traffic
 
@@ -60,7 +68,7 @@ The fleet follows real roads: mostly white, black, silver and grey, a few blue a
 
 ## Boats, planes and people
 
-Ferries, yachts, sailboats, jet skis and barges work the water; container ships, tankers and cruise ships keep to the sea. They turn away from land and from each other. Each airport runs a cycle of one landing and one take-off, and now and then a jet passes high over the city. People walk the pavements between crossings and wander plazas, parks and beaches.
+Ferries, yachts, sailboats, jet skis and barges work the water; container ships, tankers and cruise ships keep to the sea. They turn away from land and from each other. Two jets at each airport land, taxi to a free stand, wait, push back and take off again. Airliners cross high over the city on their own lanes of sky. People walk the pavements between crossings and wander plazas, parks and beaches.
 
 ## Settings
 
@@ -85,6 +93,8 @@ Loaded in this order by `index.html`:
 - `js/layout.js` what is where: terrain, highways, reserves, streets, blocks
 - `js/net.js` the road network: lane paths, junctions, interchanges
 - `js/metro.js` metro lines and trains
+- `js/rail.js` the freight and passenger railway and its level crossings
+- `js/zones.js` suburbs and industrial districts
 - `js/gl.js` the GPU: atlas and the one draw call
 - `js/kit.js` windows, ornaments, courts and other drawing pieces
 - `js/sprites.js` how a cell is drawn

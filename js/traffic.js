@@ -79,6 +79,7 @@ function gapAhead(c, t) {
   var p = c.p, rem = p.len - c.s, gap = 1e9, k, o;
   for (k = 0; k < p.cars.length; k++) { o = p.cars[k]; if (o !== c && (o.s > c.s || (o.s === c.s && o.id < c.id))) gap = Math.min(gap, o.s - c.s - (o.len + c.len) / 2); }
   var nx = c.nx;
+  if (p.rail !== undefined && !c.grant && rem < 3 && rem > c.len / 2 - 0.05 && railBlocked(p.rail, t)) return Math.min(gap, rem - c.len / 2);
   if (p.sig && nx && !c.grant && rem < 3) {
     var st = sigState(p.sig.axis, t, p.sig.th);
     if (st === 2 || (st === 1 && rem > 0.6)) return Math.min(gap, rem - c.len / 2);

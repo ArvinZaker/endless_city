@@ -6,7 +6,7 @@ var muCache = new Map();
 function solid(ax, n, s) {                                    // something the viaduct cannot cross at cell s
   var key = ax + n + ',' + s, v = muCache.get(key); if (v !== undefined) return v;
   var c = ax === 'j' ? XL(n) : YL(n), x = ax === 'j' ? c : s, y = ax === 'j' ? s : c, k = Math.floor((x - HOX) / HS), l = Math.floor((y - HOY) / HS), pr = parkRect(k, l);
-  v = !!(pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) || inAirport(x, y, 1) || mountH(Math.floor(x), Math.floor(y)) > 3 || mountH(Math.floor(x) - 1, Math.floor(y)) > 3;   // low foothills pass under the deck
+  v = !!(pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) || inAirport(x, y, 1) || mountH(Math.floor(x), Math.floor(y)) > 0 || mountH(Math.floor(x) - 1, Math.floor(y)) > 0;
   if (muCache.size > 60000) muCache.clear();
   muCache.set(key, v); return v;
 }

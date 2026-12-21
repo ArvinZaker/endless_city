@@ -24,7 +24,7 @@
         cells.forEach(function (c) {
           var pc = pl.c[c[0]][c[1]], o;
           if (!pc) o = { g: 'pave', deco: ((c[0] + c[1]) % 2) ? 'tree' : null };
-          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win', pier: !!pc.pier, shape: pc.shape, top: pc.top, tc: pc.tc, clock: pc.clock, chim: pc.chim, roof: pc.pin ? 3 : 0 };
+          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win', pier: !!pc.pier, shape: pc.shape, ws: pc.ws, top: pc.top, tc: pc.tc, clock: pc.clock, chim: pc.chim, roof: pc.pin ? 3 : 0 };
           overrides.set(c[2], o); owner.set(c[2], n);
         });
       } else if (e.t === 't') {

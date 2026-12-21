@@ -37,6 +37,7 @@ var GLP, uCam, instBuf, instBufBytes;
 
 /* ----- atlas: shelf packing per layer; when full, the layer that was drawn from longest ago is wiped and its sprites are rebuilt on demand ----- */
 var curL = 0, HCLS = [16, 20, 25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1300, 1700, 2200, 3000, 4096];
+var atlasGen = 1;                                              // goes up whenever sprites are thrown away
 var wipeFB = null, atlasTex;                                  // no initialiser: the setup above has already filled atlasTex
 function clearLayer(L) {                                       // old pixels left between sprites would show as hairlines
   if (!wipeFB) wipeFB = gl.createFramebuffer();
@@ -44,7 +45,7 @@ function clearLayer(L) {                                       // old pixels lef
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 function wipeLayer(L) {
-  var pg = pages[L]; clearLayer(L);
+  var pg = pages[L]; clearLayer(L); atlasGen++;
   for (var k = 0; k < pg.items.length; k++) { var it = pg.items[k], r = it.map.get(it.key); it.e.dead = true; if (r && r.e === it.e) it.map.delete(it.key); }
   pg.items = []; pg.shelves = {}; pg.y = 0;
 }
@@ -59,13 +60,17 @@ function atlasAlloc(w, h, key, map) {
     var c = pg.shelves[cls];
     if (c && c.x + aw <= PW) s = c;
     else if (pg.y + cls <= PW) { s = { y: pg.y, h: cls, x: 0 }; pg.y += cls; pg.shelves[cls] = s; }
-    if (!s) { curL = (curL + 1) % LAYERS; if (pages[curL].items.length) wipeLayer(curL); }   // layers fill in turn; the next one in line is the oldest, so it is the one recycled
+    if (!s) {                                                      // recycle the page that was drawn from longest ago, never just the next in line
+      var best = -1, old = 1e18;
+      for (var L = 0; L < LAYERS; L++) { var u = pages[L].items.length ? pages[L].used : -1; if (L !== curL && u < old) { old = u; best = L; } }
+      curL = best; if (pages[curL].items.length) wipeLayer(curL);
+    }
   }
   var e = { L: curL, x: s.x + 1, y: s.y + 1, w: w, h: h, u0: (s.x + 1) / PW, v0: (s.y + 1) / PW, u1: (s.x + 1 + w) / PW, v1: (s.y + 1 + h) / PW };
   s.x += aw; pg.items.push({ map: map, key: key, e: e });
   return e;
 }
-function atlasReset() { for (var L = 0; L < LAYERS; L++) { clearLayer(L); pages[L].shelves = {}; pages[L].y = 0; pages[L].items = []; } curL = 0; }
+function atlasReset() { atlasGen++; for (var L = 0; L < LAYERS; L++) { clearLayer(L); pages[L].shelves = {}; pages[L].y = 0; pages[L].items = []; } curL = 0; }
 var scratch = document.createElement('canvas'), sctx;
 function scratchCtx(w, h) {
   if (!sctx || w > scratch.width || h > scratch.height) { scratch.width = Math.max(w, scratch.width, 320); scratch.height = Math.max(h, scratch.height, 1200); sctx = scratch.getContext('2d', { willReadFrequently: true }); }
@@ -79,6 +84,7 @@ function uploadEntry(e, w, h) {
 
 /* ----- per-frame instance list ----- */
 function emit(e, x, y, w, h, a) {
+  pages[e.L].used = frameNo;
   if (instN >= instCap) { instCap *= 2; var nd = new Float32Array(instCap * INSTF); nd.set(instData); instData = nd; }
   var o = instN * INSTF, d = instData;
   d[o] = x; d[o + 1] = y; d[o + 2] = w; d[o + 3] = h; d[o + 4] = e.u0; d[o + 5] = e.v0; d[o + 6] = e.u1; d[o + 7] = e.v1; d[o + 8] = e.L; d[o + 9] = a;
@@ -102,6 +108,6 @@ function actorSprite(key, w, h, ax, ay, fn) {
   var a = actorCache.get(key); if (a) return a;
   var pw = Math.ceil(w * ASQ), ph = Math.ceil(h * ASQ), e = atlasAlloc(pw, ph, key, actorCache), g = scratchCtx(pw, ph);
   g.setTransform(ASQ, 0, 0, ASQ, 0, 0); g.q = ASQ; fn(g); uploadEntry(e, pw, ph);
-  a = { e: e, w: w, h: h, ax: ax, ay: ay }; actorCache.set(key, a); return a;
+  a = { e: e, w: w, h: h, ax: ax, ay: ay, q: ASQ }; actorCache.set(key, a); return a;
 }
 function emitActor(a, cx, cy, alpha) { emit(a.e, cx - a.ax, cy - a.ay, a.w, a.h, alpha); }

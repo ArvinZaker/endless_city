@@ -59,7 +59,9 @@ function cityLane(n, m, d, lane) {
     var xy = line([A[0] + D[0] + R[0] * off, A[1] + D[1] + R[1] * off], [B[0] - D[0] + R[0] * off, B[1] - D[1] + R[1] * off], 0.6);
     var span = Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]);
     var pts = xy.map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : e === 3 ? bridgeZ(p[0], p[1]) : 0]; });
-    return new Path(id, pts, { v: 0.95 + 0.25 * hash(n + d, m, 44), sig: sigOf(t[0], t[1], d), next: function () { return exits(t[0], t[1], d, lane, offs.length, pts[pts.length - 1]); } });
+    var p = new Path(id, pts, { v: 0.95 + 0.25 * hash(n + d, m, 44), sig: sigOf(t[0], t[1], d), next: function () { return exits(t[0], t[1], d, lane, offs.length, pts[pts.length - 1]); } });
+    if (d % 2 && railLineM(t[1]) && !railHidden(XL(t[0]), YL(t[1]))) p.rail = XL(t[0]);     // this lane ends at a level crossing
+    return p;
   });
 }
 function overZ(u, span) { return OVH * smooth(clamp((6.8 - Math.abs(u - span / 2)) / 3.4, 0, 1)); }
@@ -154,7 +156,7 @@ var juncCache = new Map();
 function axisH(r) { return HWH * smooth(clamp((22 - Math.abs(r)) / 12, 0, 1)); }
 function junction(k, l) {
   var key = k + ',' + l, J = juncCache.get(key);
-  if (J && NET.get(J.probe.id) === J.probe) return J;
+  if (J && (!J.probe || NET.get(J.probe.id) === J.probe)) return J;
   var arms = hwArms(k, l), kind = hwKind(k, l), x = hx(k), y = hy(l), J2 = { kind: kind, entry: {}, ribs: [], paths: [], k: k, l: l, probe: null };
   function mk(name, xy, zfn, o) { var id = 'j' + key + name; o = o || {}; o.hw = true; var p = new Path(id, withZ(xy, zfn), o); NET.set(id, p); J2.probe = J2.probe || p; J2.paths.push(p); return p; }
   function to() { var list = Array.prototype.slice.call(arguments); return function () { return list; }; }

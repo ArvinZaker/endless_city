@@ -1,5 +1,7 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
+var SK = [], SA = [], SX = [], SY = [];                  // this frame's buildings and decks, in drawing order
+function byKey(p, q) { return p[0] - q[0]; }
 var warmed = false, holes = 0, dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
@@ -38,36 +40,29 @@ function frame(now) {
   var t = SHOT ? SHOTT : now / 1000;
   if (SHOT && !warmed) { warmed = true; for (var w = 0; w < 240; w++) { updateTraffic(view, 0.1, t - 24 + w * 0.1); updateShips(view, 0.1); } }
   updateTraffic(view, dt / 1000, t); updateShips(view, dt / 1000);
-  instN = 0;
-  var items = [], cells = [];
-  /* first pass: all the ground, so nothing that stands or moves can ever be painted over by a road or a pavement */
-  for (var s = imin + jmin; s <= imax + jmax; s++) {
-    var i0 = Math.max(imin, s - jmax), i1 = Math.min(imax, s - jmin);
-    for (var i = i0; i <= i1; i++) {
-      var j = s - i, px = (i - j) * TW / 2, py = (i + j) * TH / 2;
-      if (px < vx0 - TW * 2.5 || px > vx1 + TW * 2.5 || py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
-      var sp = sprite(i, j);
-      if (!sp) {                                       // not built yet: a flat tile of the ground colour holds the place
-        if (py > vy1 + TH) continue;
-        holes++; var gi = cellInfo(i, j), gk = GROUND[gi.g] ? gi.g : 'pave';
-        var gs = actorSprite('gnd|' + gk, 66, 36, 33, 2, function (g) { g.fillStyle = GROUND[gk]; g.beginPath(); g.moveTo(33, 1.5); g.lineTo(65.5, 17); g.lineTo(33, 34.5); g.lineTo(0.5, 17); g.closePath(); g.fill(); });
-        emitActor(gs, px, py, 1); continue;
-      }
-      if (py - TH < vy1 && py + TH * 2 > vy0) { emitActor(sp.g, px, py, 1); cells.push(i, j, sp.info); }
-      if (sp.o && py - sp.o.ay < vy1 && py - sp.o.ay + sp.o.h > vy0) items.push([i + j + 0.5, sp.o, px, py]);
-      if (sp.el && py - sp.el.ay < vy1 && py - sp.el.ay + sp.el.h > vy0) items.push([i + j + 0.96 + sp.z / 200, sp.el, px, py]);
-    }
+  /* the camera is applied by the graphics card, so the ground and buildings listed once stay right until the view leaves the listed area */
+  if (!staticGood(vx0, vy0, vx1, vy1)) listStatic(vx0, vy0, vx1, vy1, maxH);
+  else {
+    if (instCap < ST.n) { instCap = ST.n * 2; instData = new Float32Array(instCap * INSTF); }
+    instData.set(ST.ground.subarray(0, ST.n * INSTF)); instN = ST.n;
+    for (var u = 0; u < ST.layers.length; u++) if (ST.layers[u]) pages[u].used = frameNo;
   }
-  /* second pass: everything else, back to front */
-  for (var c = 0; c < cells.length; c += 3) {
-    var info = cells[c + 2];
+  var items = [], cells = ST.cells;
+  /* second pass: the things that move, sorted among themselves and then woven into the buildings */
+  for (var c = 0; c < cells.length; c += 5) {
+    var info = cells[c + 2], cx = cells[c + 3], cy = cells[c + 4];
+    if (cx < vx0 - TW || cx > vx1 + TW || cy < vy0 - TH * 2 || cy > vy1 + TH * 2) continue;
     if (info.node) emitSignals(items, cells[c], cells[c + 1], info, t);
     if (info.g !== 'water') emitPeds(items, cells[c], cells[c + 1], info, t);
   }
-  emitCars(view, items); emitTrains(view, t, items); emitShips(view, items); emitPlanes(view, items, t);
-  items.sort(function (p, q) { return p[0] - q[0]; });
-  for (var k = 0; k < items.length; k++) { var it = items[k]; emitActor(it[1], it[2], it[3], it[4] === undefined ? 1 : it[4]); }
+  emitCars(view, items); emitTrains(view, t, items); emitRail(view, t, items); emitShips(view, items); emitPlanes(view, items, t);
+  items.sort(byKey);
+  for (var k = 0, n = 0, nS = ST.nS; k < items.length || n < nS;) {
+    if (n < nS && (k >= items.length || SK[n] <= items[k][0])) { emitActor(SA[n], SX[n], SY[n], 1); n++; }
+    else { var it = items[k++]; emitActor(it[1], it[2], it[3], it[4] === undefined ? 1 : it[4]); }
+  }
   if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);
+  if (!SHOT) warmStreets(mid[0], mid[1]);
   drawFrame();
   if (NET.size > 30000) { netFlush(); juncCache.clear(); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);          // overlay: birds, balloons and the build cursor
@@ -79,6 +74,56 @@ function frame(now) {
   posEl.textContent = ci0 + ' , ' + cj0;
   if (!SHOT) requestAnimationFrame(frame);
 }
+var PAD = 96, ST = { seed: -1, gen: 0, sq: 0, x0: 0, y0: 0, x1: 0, y1: 0, n: 0, nS: 0, cells: [], layers: [], ground: new Float32Array(0), done: false };
+function staticGood(x0, y0, x1, y1) {
+  return ST.done && ST.seed === SEED && ST.gen === atlasGen && ST.sq === SQ && x0 >= ST.x0 && y0 >= ST.y0 && x1 <= ST.x1 && y1 <= ST.y1 &&
+    ST.x1 - ST.x0 < (x1 - x0) + PAD * 4 && ST.y1 - ST.y0 < (y1 - y0) + PAD * 4;
+}
+function listStatic(vx0, vy0, vx1, vy1, maxH) {
+  var gen = atlasGen; stale = 0;
+  vx0 -= PAD; vy0 -= PAD; vx1 += PAD; vy1 += PAD;
+  var xs = [vx0 - TW, vx1 + TW], ys = [vy0 - TH * 2, vy1 + maxH + TH], imin = 1e9, imax = -1e9, jmin = 1e9, jmax = -1e9;
+  for (var a = 0; a < 2; a++) for (var b = 0; b < 2; b++) {
+    var ci = (xs[a] / (TW / 2) + ys[b] / (TH / 2)) / 2, cj = (ys[b] / (TH / 2) - xs[a] / (TW / 2)) / 2;
+    imin = Math.min(imin, ci); imax = Math.max(imax, ci); jmin = Math.min(jmin, cj); jmax = Math.max(jmax, cj);
+  }
+  imin = Math.floor(imin) - 1; imax = Math.ceil(imax) + 1; jmin = Math.floor(jmin) - 1; jmax = Math.ceil(jmax) + 1;
+  instN = 0;
+  var cells = [], nS = 0, raised = [];
+  /* first pass: all the ground, so nothing that stands or moves can ever be painted over by a road or a pavement.
+     Buildings and decks met on the way are already in back-to-front order, so they are never sorted again. */
+  for (var s = imin + jmin; s <= imax + jmax; s++) {
+    var py = s * TH / 2;
+    if (py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
+    var i0 = Math.max(imin, s - jmax, Math.ceil((vx0 - TW * 2.5) / TW + s / 2)), i1 = Math.min(imax, s - jmin, Math.floor((vx1 + TW * 2.5) / TW + s / 2));
+    raised.length = 0;
+    for (var i = i0; i <= i1; i++) {
+      var j = s - i, px = (i - j) * TW / 2, sp = sprite(i, j);
+      if (!sp) {                                       // not built yet: a flat tile of the ground colour holds the place
+        if (py > vy1 + TH) continue;
+        holes++; var gi = cellInfo(i, j), gk = GROUND[gi.g] ? gi.g : 'pave';
+        var gs = actorSprite('gnd|' + gk, 66, 36, 33, 2, function (g) { g.fillStyle = GROUND[gk]; g.beginPath(); g.moveTo(33, 1.5); g.lineTo(65.5, 17); g.lineTo(33, 34.5); g.lineTo(0.5, 17); g.closePath(); g.fill(); });
+        emitActor(gs, px, py, 1); continue;
+      }
+      if (py - TH < vy1 && py + TH * 2 > vy0) { emitActor(sp.g, px, py, 1); cells.push(i, j, sp.info, px, py); }
+      var o = sp.o, el = sp.el;
+      if (o && py - o.ay < vy1 && py - o.ay + o.h > vy0) { SK[nS] = s + 0.5; SA[nS] = o; SX[nS] = px; SY[nS] = py; nS++; }
+      if (el && py - el.ay < vy1 && py - el.ay + el.h > vy0) raised.push(s + 0.96 + sp.z / 200, el, px);
+    }
+    while (raised.length) {                            // a diagonal's decks go after its buildings, lowest first
+      var low = 0; for (var q = 3; q < raised.length; q += 3) if (raised[q] < raised[low]) low = q;
+      SK[nS] = raised[low]; SA[nS] = raised[low + 1]; SX[nS] = raised[low + 2]; SY[nS] = py; nS++; raised.splice(low, 3);
+    }
+  }
+  ST.n = instN; ST.nS = nS; ST.cells = cells;
+  if (ST.ground.length < instN * INSTF) ST.ground = new Float32Array(instN * INSTF * 2);
+  ST.ground.set(instData.subarray(0, instN * INSTF));
+  ST.layers = [];
+  for (var c = 0; c < instN; c++) ST.layers[instData[c * INSTF + 8]] = 1;
+  for (var q = 0; q < nS; q++) ST.layers[SA[q].e.L] = 1;
+  ST.seed = SEED; ST.gen = gen; ST.sq = SQ; ST.x0 = vx0; ST.y0 = vy0; ST.x1 = vx1; ST.y1 = vy1;
+  ST.done = !holes && !stale;                          // sprites still being built: list again next frame
+}
 /* build sprites just outside the view, a slice of the ring per frame, so panning finds them ready */
 function prefetch(imin, imax, jmin, jmax) {
   if (atlasFill() > 0.6) return;                       // the atlas is for what is in view first; the ring only fills spare room
@@ -89,6 +134,14 @@ function prefetch(imin, imax, jmin, jmax) {
     var i = i0 + pfCur % w, j = j0 + (pfCur / w | 0);
     if (!cache.has(ck(i, j))) sprite(i, j);
   }
+}
+/* working out which streets survive takes a while for a district never seen: do the slow part a little each frame, ahead of the camera */
+var warmAt = 0, warmKey = '';
+function warmStreets(i, j) {
+  var k = Math.floor((i - HOX) / HS), l = Math.floor((j - HOY) / HS), key = k + ',' + l + ',' + SEED;
+  if (key !== warmKey) { warmKey = key; warmAt = 0; }
+  var W7 = 35, H9 = 45, t0 = performance.now();           // five squares each way round the camera
+  while (warmAt < W7 * H9 && performance.now() - t0 < 1.2) { var n = 7 * (k - 2) + warmAt % W7, m = 9 * (l - 2) + (warmAt / W7 | 0); rawH(n, m); rawV(n, m); warmAt++; }
 }
 function drawGhost() {
   var pl = tool === 'build' ? selectionPlan() : { w: 1, h: 1 };

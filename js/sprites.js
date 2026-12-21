@@ -47,6 +47,12 @@ function drawCrown(g, ox, oy, Pt, c, yy) {
   else if (c.top === 'barrel') { for (var n = 0; n < 7; n++) { var u0 = a + s * n / 7, u1 = a + s * (n + 1) / 7, h0 = Math.sin(n / 7 * 3.1416) * FH * 1.5, h1 = Math.sin((n + 1) / 7 * 3.1416) * FH * 1.5; poly(g, [Pt(u0, a, yy + h0), Pt(u1, a, yy + h1), Pt(u1, b, yy + h1), Pt(u0, b, yy + h0)], n < 4 ? col.top : col.right, true); poly(g, [Pt(u0, b, yy), Pt(u1, b, yy), Pt(u1, b, yy + h1), Pt(u0, b, yy + h0)], col.left, true); } }
   else if (c.top === 'saw') { for (var m = 0; m < 3; m++) { var v0 = a + s * m / 3, v1 = a + s * (m + 1) / 3; poly(g, [Pt(v0, a, yy), Pt(v1, a, yy + FH), Pt(v1, b, yy + FH), Pt(v0, b, yy)], col.top, true); poly(g, [Pt(v1, a, yy), Pt(v1, b, yy), Pt(v1, b, yy + FH), Pt(v1, a, yy + FH)], LIT.right, true); poly(g, [Pt(v0, b, yy), Pt(v1, b, yy), Pt(v1, b, yy + FH)], col.left, true); } }
   if (c.chim) { prism(g, ox, oy, ngon(0.7, 0.3, 0.09, 8, 0), yy, yy + FH * 6, ROOFC[0]); prism(g, ox, oy, ngon(0.7, 0.3, 0.1, 8, 0), yy + FH * 5.3, yy + FH * 5.7, WHITE); var sm = Pt(0.7, 0.3, yy + FH * 7); glow(g, sm[0] + 4, sm[1], 9, '214,196,176', 0.35); glow(g, sm[0] + 10, sm[1] - 6, 11, '214,196,176', 0.22); }
+  else if (c.top === 'lantern') { prism(g, ox, oy, ngon(0.5, 0.5, s * 0.34, 8, 0.39), yy, yy + FH * 2.2, STONE_, { win: 'win', litp: 0.9, rng: mulberry(6) }); prism(g, ox, oy, ngon(0.5, 0.5, s * 0.4, 8, 0.39), yy + FH * 2.2, yy + FH * 2.5, col); cone(g, ox, oy, ngon(0.5, 0.5, s * 0.24, 8, 0.39), [0.5, 0.5], yy + FH * 2.5, yy + FH * 4.6, col); glow(g, Pt(0.5, 0.5, yy + FH)[0], Pt(0.5, 0.5, yy + FH)[1], 16, '255,206,130', 0.55); tip(yy + FH * 4.6); }
+  else if (c.top === 'mansard') { var m0 = a + s * 0.2, m1 = b - s * 0.2, hh = FH * 2.2; poly(g, [Pt(a, b, yy), Pt(b, b, yy), Pt(m1, m1, yy + hh), Pt(m0, m1, yy + hh)], col.left, true); poly(g, [Pt(b, b, yy), Pt(b, a, yy), Pt(m1, m0, yy + hh), Pt(m1, m1, yy + hh)], col.right, true); poly(g, [Pt(m0, m0, yy + hh), Pt(m1, m0, yy + hh), Pt(m1, m1, yy + hh), Pt(m0, m1, yy + hh)], col.top, true); [0.34, 0.6].forEach(function (u) { box(g, ox, oy, u, u + 0.08, b - s * 0.1 - 0.04, b - s * 0.1 + 0.04, yy + FH * 0.5, yy + FH * 1.3, STONE_, { win: 'win', litp: 0.9, rng: mulberry(8), cols: 1 }); }); tip(yy + hh + 6); }
+  else if (c.top === 'zig') { for (var z = 0; z < 4; z++) { var zi = a + s * (0.08 + z * 0.1), zj = b - s * (0.08 + z * 0.1); box(g, ox, oy, zi, zj, zi, zj, yy + z * FH * 0.9, yy + (z + 1) * FH * 0.9, z % 2 ? col : STONE_); } tip(yy + FH * 3.6); }
+  else if (c.top === 'cluster') { [[a, a], [b - 0.14, a], [0.43, 0.43], [a, b - 0.14], [b - 0.14, b - 0.14]].forEach(function (p, n) { var h = FH * (n === 2 ? 3.4 : 1.5); box(g, ox, oy, p[0], p[0] + 0.14, p[1], p[1] + 0.14, yy, yy + h, STONE_); cone(g, ox, oy, [[p[0], p[1]], [p[0] + 0.14, p[1]], [p[0] + 0.14, p[1] + 0.14], [p[0], p[1] + 0.14]], [p[0] + 0.07, p[1] + 0.07], yy + h, yy + h + FH * (n === 2 ? 3 : 1.6), col); }); tip(yy + FH * 6.4); }
+  else if (c.top === 'needle') { box(g, ox, oy, 0.38, 0.62, 0.38, 0.62, yy, yy + FH * 1.2, STONE_); for (var nq = 0; nq < 4; nq++) { var w2 = 0.05 - nq * 0.01; box(g, ox, oy, 0.5 - w2, 0.5 + w2, 0.5 - w2, 0.5 + w2, yy + FH * (1.2 + nq * 1.9), yy + FH * (3.1 + nq * 1.9), nq % 2 ? RED : WHITE, NS); } tip(yy + FH * 8.8); }
+  else if (c.top === 'heli') { box(g, ox, oy, a + s * 0.12, b - s * 0.12, a + s * 0.12, b - s * 0.12, yy, yy + FH * 0.5, DARK); var hc = Pt(0.5, 0.5, yy + FH * 0.5 + 1); g.strokeStyle = '#f4d060'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(hc[0], hc[1], s * 16, s * 8, 0, 0, 6.3); g.stroke(); seg3(g, Pt, [0.44, 0.44, yy + FH * 0.5 + 1], [0.44, 0.56, yy + FH * 0.5 + 1], '#f4d060', 1.2); seg3(g, Pt, [0.56, 0.44, yy + FH * 0.5 + 1], [0.56, 0.56, yy + FH * 0.5 + 1], '#f4d060', 1.2); seg3(g, Pt, [0.44, 0.5, yy + FH * 0.5 + 1], [0.56, 0.5, yy + FH * 0.5 + 1], '#f4d060', 1.2); }
   function tip(y) { var p = Pt(0.5, 0.5, y); glow(g, p[0], p[1], 9, '255,214,150', 0.8); g.fillStyle = '#fff1cf'; g.fillRect(p[0] - 1, p[1] - 1, 2, 2); }
 }
 function drawBuilding(g, ox, oy, Pt, info, i, j, rng) {
@@ -54,18 +60,18 @@ function drawBuilding(g, ox, oy, Pt, info, i, j, rng) {
   var wm = info.win === 'none' ? 0 : (info.win || 'win');
   if (info.shape) {
     var foot = ngon(0.5, 0.5, info.shape === 'oct' ? 0.5 : 0.47, info.shape === 'oct' ? 8 : 16, info.shape === 'oct' ? 0.3927 : 0);
-    prism(g, ox, oy, foot, 0, hpxB, pal, { win: wm, litp: 0.45, rng: rng });
+    prism(g, ox, oy, foot, 0, hpxB, pal, { win: wm, litp: 0.45, rng: rng, ws: info.ws });
     for (var f = 6; f < info.h; f += 6) prism(g, ox, oy, ngon(0.5, 0.5, info.shape === 'oct' ? 0.53 : 0.5, foot.length, info.shape === 'oct' ? 0.3927 : 0), f * FH - 1.5, f * FH + 1.5, STONE_, { noTop: true });
     drawCrown(g, ox, oy, Pt, info, hpxB);
     return;
   }
   var hideL = ins <= 0.05 ? floorsAt(i, j + 1) * FH : 0, hideR = ins <= 0.05 ? floorsAt(i + 1, j) * FH : 0;
-  box(g, ox, oy, ins, 1 - ins, ins, 1 - ins, 0, hpxB, pal, { hideL: hideL, hideR: hideR, win: wm, litp: info.litp == null ? 0.35 : info.litp, rng: rng, cols: info.pier ? 4 : 3, piers: info.pier });
+  box(g, ox, oy, ins, 1 - ins, ins, 1 - ins, 0, hpxB, pal, { hideL: hideL, hideR: hideR, win: wm, litp: info.litp == null ? 0.35 : info.litp, rng: rng, cols: info.pier ? 4 : 3, piers: info.pier, ws: info.ws });
   if (info.orn && info.orn.length) drawOrn(g, ox, oy, Pt, info, hpxB, pal, ins, hideL, hideR);
   var yy = hpxB;
   if (info.corn && hpxB > FH * 4) box(g, ox, oy, ins - 0.025, 1 - ins + 0.025, ins - 0.025, 1 - ins + 0.025, hpxB - FH * 0.5, hpxB, pal);
   if (info.roof === 3) [[0.06, 0.06], [0.88, 0.06], [0.06, 0.88], [0.88, 0.88]].forEach(function (q) { box(g, ox, oy, q[0], q[0] + 0.07, q[1], q[1] + 0.07, hpxB, hpxB + FH * 1.7, pal, NS); box(g, ox, oy, q[0] + 0.02, q[0] + 0.05, q[1] + 0.02, q[1] + 0.05, hpxB + FH * 1.7, hpxB + FH * 2.3, pal, NS); });
-  for (k = 0; k < caps.length; k++) { var c = caps[k]; box(g, ox, oy, c.ins, 1 - c.ins, c.ins, 1 - c.ins, yy, yy + c.fl * FH, pal, { win: wm && c.ins < 0.3 ? wm : 0, litp: 0.4, rng: rng, cols: 2, lamp: c.lamp && !info.top }); yy += c.fl * FH; }
+  for (k = 0; k < caps.length; k++) { var c = caps[k]; box(g, ox, oy, c.ins, 1 - c.ins, c.ins, 1 - c.ins, yy, yy + c.fl * FH, pal, { win: wm && c.ins < 0.3 ? wm : 0, litp: 0.4, rng: rng, cols: 2, lamp: c.lamp && !info.top, ws: info.ws }); yy += c.fl * FH; }
   if (info.clock) { [[Pt(0.5, 0.97, hpxB - FH * 1.6)], [Pt(0.97, 0.5, hpxB - FH * 1.6)]].forEach(function (q) { var p = q[0]; glow(g, p[0], p[1], 12, '255,230,170', 0.6); g.fillStyle = '#fff2cc'; g.beginPath(); g.arc(p[0], p[1], 5.5, 0, 6.3); g.fill(); g.strokeStyle = '#3a2010'; g.lineWidth = 1; g.beginPath(); g.moveTo(p[0], p[1] - 4); g.lineTo(p[0], p[1]); g.lineTo(p[0] + 3, p[1] + 1); g.stroke(); }); }
   if (info.top) drawCrown(g, ox, oy, Pt, info, yy);
   else if (info.roof === 4 && !caps.length) {
@@ -189,6 +195,7 @@ function drawGround(g, Pt, info, i, j, rng, ribs) {
   var k, gk = info.g;
   quad(g, Pt, 0, 1, 0, 1, groundBase(info, i, j));
   if (gk === 'road' && !info.air) drawCityRoad(g, Pt, info, i, j, rng);
+  else if (info.rail) drawRails(g, Pt, info, j);
   else if (info.court) courtLines(g, Pt, info);
   else if (info.alley) { var aj = info.road === 'j'; quad(g, Pt, aj ? 0.36 : 0, aj ? 0.64 : 1, aj ? 0 : 0.36, aj ? 1 : 0.64, GROUND.road); if (rng() < 0.2) lamp(g, Pt, aj ? 0.2 : 0.12, aj ? 0.12 : 0.2); }
   else if (gk === 'water') {
@@ -206,10 +213,10 @@ function drawGround(g, Pt, info, i, j, rng, ribs) {
       if (w === 0) quad(g, Pt, 0, 1, 0.14, 0.2, W);
       if (w === 3) quad(g, Pt, 0, 1, 0.8, 0.86, W);
       if (w === 1 && info.rx % 4 < 2) quad(g, Pt, 0, 1, 0.96, 1, W);
-      if (info.rx === 1 || info.rx === 62) for (k = 0; k < 3; k++) quad(g, Pt, 0.1, 0.9, 0.12 + k * 0.3, 0.26 + k * 0.3, W);
+      if (info.rx === 1 || info.rx === info.rw - 2) for (k = 0; k < 3; k++) quad(g, Pt, 0.1, 0.9, 0.12 + k * 0.3, 0.26 + k * 0.3, W);
       if (info.rx % 3 === 0 && (w === 0 || w === 3)) { var lp = Pt(0.5, w === 0 ? 0.04 : 0.96, 1); glow(g, lp[0], lp[1], 6, '255,220,130', 0.9); }
     } else { if (info.taxi === 'j') quad(g, Pt, 0.47, 0.53, 0, 1, YEL); else quad(g, Pt, 0, 1, 0.47, 0.53, YEL); if ((i + j) % 4 === 0) { var bl = Pt(0.1, 0.1, 1); glow(g, bl[0], bl[1], 5, '90,170,255', 0.9); } }
-  } else if (gk === 'apron') { g.strokeStyle = 'rgba(30,20,12,.35)'; g.lineWidth = 0.7; var t0 = Pt(0, 0, 0), t1 = Pt(1, 0, 0), t2 = Pt(0, 1, 0); g.beginPath(); g.moveTo(t2[0], t2[1]); g.lineTo(t0[0], t0[1]); g.lineTo(t1[0], t1[1]); g.stroke(); if (info.deco === 'plane') quad(g, Pt, 0.48, 0.52, 0, 1, YEL); }
+  } else if (gk === 'apron') { g.strokeStyle = 'rgba(30,20,12,.35)'; g.lineWidth = 0.7; var t0 = Pt(0, 0, 0), t1 = Pt(1, 0, 0), t2 = Pt(0, 1, 0); g.beginPath(); g.moveTo(t2[0], t2[1]); g.lineTo(t0[0], t0[1]); g.lineTo(t1[0], t1[1]); g.stroke(); if (info.deco === 'plane' || info.stand) quad(g, Pt, 0.48, 0.52, 0, 1, YEL); }
   else if (info.lot) { g.strokeStyle = 'rgba(255,240,215,.3)'; g.lineWidth = 1; g.beginPath(); for (k = 0; k < 5; k++) { var l0 = Pt(0.25, k * 0.25, 0), l1 = Pt(0.75, k * 0.25, 0); g.moveTo(l0[0], l0[1]); g.lineTo(l1[0], l1[1]); } g.stroke(); }
   else {
     if (info.promen) { quad(g, Pt, 0, 1, 0, 1, GROUND.walk); g.strokeStyle = 'rgba(70,50,30,.3)'; g.lineWidth = 0.6; g.beginPath(); for (k = 1; k < 4; k++) { var q0 = Pt(k / 4, 0, 0), q1 = Pt(k / 4, 1, 0); g.moveTo(q0[0], q0[1]); g.lineTo(q1[0], q1[1]); } g.stroke(); }
@@ -217,6 +224,7 @@ function drawGround(g, Pt, info, i, j, rng, ribs) {
     else { g.strokeStyle = 'rgba(240,170,100,.14)'; g.lineWidth = 1; g.beginPath(); var a0 = Pt(0, 0.5, 0), a1 = Pt(1, 0.5, 0), a2 = Pt(0.5, 0, 0), a3 = Pt(0.5, 1, 0); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.moveTo(a2[0], a2[1]); g.lineTo(a3[0], a3[1]); g.stroke(); }
   }
   if (ribs.length) drawFlatRibbons(g, Pt, ribs, i, j);
+  if (info.crossing) drawCrossing(g, Pt);
   /* shorelines: surf where the sea meets sand, a stone lip where it meets anything built, a soft bank on grass */
   if (gk !== 'water') {
     var sides = [[i + 1, j, [1, 0], [1, 1]], [i, j + 1, [0, 1], [1, 1]], [i - 1, j, [0, 0], [0, 1]], [i, j - 1, [0, 0], [1, 0]]];
@@ -287,7 +295,12 @@ function mountColumn(g, ox, oy, Pt, i, j, rng) {
 function drawStanding(g, ox, oy, Pt, info, i, j, rng) {
   if (info.g === 'mount') { mountColumn(g, ox, oy, Pt, i, j, rng); return; }
   if (info.trees) info.trees.forEach(function (q) { tree(g, ox, oy, q[0], q[1], 0.62, TREE[Math.floor(hash(i, j, 72) * 3)]); });
-  if (info.h) drawBuilding(g, ox, oy, Pt, info, i, j, rng);
+  if (info.house) drawHouse(g, ox, oy, Pt, info.house, rng);
+  else if (info.garden) drawGarden(g, ox, oy, Pt, info.garden);
+  else if (info.works) drawWorks(g, ox, oy, Pt, info, rng);
+  else if (info.portal) drawPortal(g, ox, oy, info.portal);
+  else if (info.deco === 'pile' || info.deco === 'pipes' || info.deco === 'lorry') drawYardDeco(g, ox, oy, Pt, info, i, j, rng);
+  else if (info.h) drawBuilding(g, ox, oy, Pt, info, i, j, rng);
   else if (info.cont) { for (var k = 0; k < info.cont.length; k++) { var y0 = k * FH * 0.85; box(g, ox, oy, 0.06, 0.94, 0.12, 0.48, y0, y0 + FH * 0.8, CONT[info.cont[k]], NS); box(g, ox, oy, 0.06, 0.94, 0.52, 0.88, y0, y0 + FH * 0.8, CONT[(info.cont[k] + k + 2) % CONT.length], NS); for (var q = 1; q < 9; q++) seg3(g, Pt, [0.06 + q * 0.098, 0.88, y0 + 1], [0.06 + q * 0.098, 0.88, y0 + FH * 0.7], 'rgba(0,0,0,.2)', 0.8); } }
   else if (info.feat) drawFeature(g, ox, oy, Pt, info.feat);
   else if (info.deco === 'plane') drawJet(g, ox, oy);
@@ -336,9 +349,9 @@ function makeCell(i, j) {
   /* what stands on it */
   var caps = info.caps || [], capFl = 0, k;
   for (k = 0; k < caps.length; k++) capFl += caps[k].fl;
-  var stands = info.h || info.g === 'mount' || info.trees || info.deco || info.feat || info.cont || info.crane || info.court || info.dock || info.yacht;
+  var stands = info.h || info.g === 'mount' || info.trees || info.deco || info.feat || info.cont || info.crane || info.court || info.dock || info.yacht || info.house || info.garden || info.works || info.portal;
   if (stands) {
-    var top = info.deco === 'jetway' ? 30 : info.g === 'mount' ? mountH(i, j) * FH + 50 : info.h ? (info.h + capFl) * FH + (info.top || info.chim ? 80 : info.roof === 6 ? 70 : info.hangar != null ? 30 : 36) : info.feat === 'tower' ? 140 : info.feat ? 110 : info.deco === 'kite' ? 90 : info.cont ? 40 : info.crane ? 92 : info.yacht ? 52 : 50;
+    var top = info.deco === 'jetway' ? 30 : info.g === 'mount' ? mountH(i, j) * FH + 50 : info.h ? (info.h + capFl) * FH + (info.top || info.chim ? 80 : info.roof === 6 ? 70 : info.hangar != null ? 30 : 36) : info.feat === 'tower' ? 140 : info.feat ? 110 : info.deco === 'kite' ? 90 : info.cont ? 40 : info.crane ? 92 : info.yacht ? 52 : info.works ? 170 : info.house ? 56 : 50;
     res.o = bakeCell(i, j, 'o', top, 0, info.feat || info.deco === 'plane' || info.crane, function (g, ox, oy, Pt) { drawStanding(g, ox, oy, Pt, info, i, j, rng); });
   }
   var mt = metroCell(i, j);
@@ -351,9 +364,11 @@ function makeCell(i, j) {
   return res;
 }
 function cellDead(c) { return c.g.e.dead || (c.o && c.o.e.dead) || (c.el && c.el.e.dead); }
+var stale = 0;                                                  // cells shown this frame at a coarser detail than wanted
 function sprite(i, j) {
   var key = ck(i, j), s = cache.get(key);
   if (s && cellDead(s)) { cache.delete(key); s = null; }
+  if (s && s.q < SQ - 0.01 && spriteBudget <= 0) stale++;
   if (s && (s.q >= SQ - 0.01 || spriteBudget <= 0)) return s;   // an older, coarser sprite stays until there is time to redo it
   if (spriteBudget <= 0) return null;
   var t0 = performance.now();

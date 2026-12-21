@@ -83,21 +83,29 @@ var THEMES = {
   clock: { fixed: [[1, 1]], build: function (w, h, H) { return mk(1, 1, function () { return { h: Math.max(9, Math.round(H * 0.5)), pier: true, clock: true, top: 'pyr', tc: 4 }; }); } },
   market: { fixed: [[3, 2]], build: function () { return mk(3, 2, function (x) { return { h: 2, top: 'barrel', tc: x % 2 ? 4 : 2 }; }); } },
   warehouse: { fixed: [[3, 2]], build: function () { return mk(3, 2, function (x, y) { return { h: 3, top: 'saw', tc: 3, chim: x === 2 && y === 0 }; }); } },
+  ziggurat: { fixed: [[3, 3]], build: function (w, h, H) { var f = Math.max(2, Math.round(H * 0.22)); return mk(3, 3, function (x, y) { return x === 1 && y === 1 ? { h: f * 3, pier: true, caps: [{ ins: 0.1, fl: f }, { ins: 0.24, fl: Math.max(2, f - 1) }], top: 'zig', tc: 1 } : x === 1 || y === 1 ? { h: f * 2, pier: true } : { h: f, pier: true }; }); } },
+  wedding: { fixed: [[2, 2], [1, 1]], build: function (w, h, H, rng) { var t = rng() < 0.5 ? 'lantern' : 'cluster'; return mk(w, h, function (x, y) { var f = x + y === 0 ? 1 : x + y === 1 ? 0.7 : 0.45; return { h: Math.max(3, Math.round(H * 0.6 * f)), pier: true, caps: f === 1 ? [{ ins: 0.09, fl: Math.round(H * 0.14) + 2 }, { ins: 0.18, fl: Math.round(H * 0.12) + 2 }, { ins: 0.27, fl: 3 }] : null, top: f === 1 ? t : null, tc: 4, pin: f === 0.7 }; }); } },
+  glass: { fixed: [[1, 1], [2, 1], [2, 2]], build: function (w, h, H, rng) { var t = ['heli', 'needle', null][R(rng, 0, 2)]; return mk(w, h, function (x, y) { var main = x === 0 && y === 0; return { h: Math.round(H * (main ? 1.1 : 0.82)), glass: true, top: main ? t : null }; }); } },
+  lancet: { fixed: [[2, 1], [3, 1]], build: function (w, h, H) { return mk(w, 1, function (x) { var end = x === 0 || x === w - 1; return { h: Math.round(H * (end ? 0.82 : 0.6)), pier: true, ws: 1, top: end ? 'spire' : 'gable', tc: end ? 4 : 2, pin: end }; }); } },
+  mansion: { fixed: [[2, 2], [3, 2], [1, 1]], build: function (w, h, H, rng) { var f = R(rng, 5, 9), c = rng() < 0.5 ? 4 : 2; return mk(w, h, function () { return { h: f, ws: 3, top: 'mansard', tc: c }; }); } },
+  beacon: { fixed: [[1, 1]], build: function (w, h, H, rng) { var t = ['lantern', 'zig', 'cluster', 'needle', 'mansard'][R(rng, 0, 4)], step = R(rng, 2, 4); return mk(1, 1, function () { return { h: Math.round(H * 0.8), pier: true, caps: [{ ins: 0.08, fl: step }, { ins: 0.17, fl: step }], top: t, tc: rng() < 0.6 ? 4 : 1 }; }); } },
   crown: { fixed: [[1, 1]], build: function (w, h, H, rng) {
     var a = R(rng, 2, 4), b = R(rng, 2, 4), c = R(rng, 3, 6);
     return mk(1, 1, function () { return { h: H, caps: [{ ins: 0.12, fl: a }, { ins: 0.24, fl: b }, { ins: 0.38, fl: c, lamp: true }] }; }); } }
 };
 var THEME_ORDER = {
-  tall: ['gothic', 'octa', 'round', 'pyramid', 'empire', 'chrysler', 'willis', 'hshape', 'deco', 'taper', 'slabs', 'twin', 'spiral', 'cross', 'slab', 'podium', 'courtyard', 'crown'],
-  mid: ['octa', 'round', 'pyramid', 'church', 'clock', 'slab', 'podium', 'courtyard', 'hshape', 'steps', 'slabs', 'crown', 'chrysler', 'deco', 'cross', 'taper', 'spiral', 'row', 'civic', 'cathedral', 'empire', 'twin'],
-  low: ['church', 'market', 'warehouse', 'clock', 'row', 'slab', 'courtyard', 'podium', 'civic', 'cathedral', 'crown', 'steps'] };
+  tall: ['ziggurat', 'wedding', 'glass', 'lancet', 'beacon', 'gothic', 'octa', 'round', 'pyramid', 'empire', 'chrysler', 'willis', 'hshape', 'deco', 'taper', 'slabs', 'twin', 'spiral', 'cross', 'slab', 'podium', 'courtyard', 'crown'],
+  mid: ['wedding', 'lancet', 'mansion', 'beacon', 'glass', 'octa', 'round', 'pyramid', 'church', 'clock', 'slab', 'podium', 'courtyard', 'hshape', 'steps', 'slabs', 'crown', 'chrysler', 'deco', 'cross', 'taper', 'spiral', 'row', 'civic', 'cathedral', 'empire', 'twin'],
+  low: ['mansion', 'church', 'market', 'warehouse', 'clock', 'row', 'slab', 'courtyard', 'podium', 'civic', 'cathedral', 'crown', 'steps'] };
 var THEME_W = {
-  tall: [12, 7, 5, 8, 14, 12, 10, 14, 12, 8, 8, 6, 6, 6, 6, 3, 3, 4],
-  mid: [6, 5, 6, 3, 2, 16, 14, 10, 11, 8, 8, 5, 5, 6, 6, 4, 4, 10, 4, 3, 3, 3],
-  low: [4, 4, 4, 3, 30, 26, 14, 12, 5, 3, 3, 4] };
+  tall: [8, 12, 9, 9, 14, 12, 7, 5, 8, 14, 12, 10, 14, 12, 8, 8, 6, 6, 6, 6, 3, 3, 4],
+  mid: [8, 7, 10, 8, 3, 6, 5, 6, 3, 2, 16, 14, 10, 11, 8, 8, 5, 5, 6, 6, 4, 4, 10, 4, 3, 3, 3],
+  low: [10, 4, 4, 4, 3, 30, 26, 14, 12, 5, 3, 3, 4] };
 
-function heightFor(rng, d) { return clamp(Math.round(5 + Math.pow(d, 1.5) * 40 * (0.3 + rng() * 0.8)), 4, MAXF); }
-function pickPal(rng) { return rng() < 0.05 ? 4 : Math.floor(rng() * 4); }
+function heightFor(rng, d) { return clamp(Math.round(5 + Math.pow(d, 1.5) * 42 * (0.35 + rng() * 0.8)), 4, MAXF); }
+var PALW = [[0, 18], [1, 14], [2, 14], [3, 11], [4, 6], [5, 11], [6, 8], [7, 9], [9, 9]];   // copper still leads
+function pickPal(rng) { var r = rng() * 100, k = 0; while (r > PALW[k][1] && k < PALW.length - 1) r -= PALW[k++][1]; return PALW[k][0]; }
+var TOPS = ['lantern', 'mansard', 'zig', 'cluster', 'needle', 'pyr', 'heli'];
 
 function makePlan(theme, w, h, H, rng, rot) {
   var T = THEMES[theme], pl;
@@ -108,6 +116,7 @@ function makePlan(theme, w, h, H, rng, rot) {
 }
 
 function stampPlan(grid, bx, by, plan, pal, litp, rng) {
+  var wstyle = rng() < 0.4 ? 0 : 1 + Math.floor(rng() * 4);        // one window style to a building
   for (var x = 0; x < plan.w; x++) for (var y = 0; y < plan.h; y++) {
     var c = plan.c[x][y], tgt = (by + y) * grid.W + (bx + x), o;
     if (!c) o = { g: rng() < 0.5 ? 'grass' : 'pave', deco: rng() < 0.55 ? 'tree' : null };
@@ -116,8 +125,11 @@ function stampPlan(grid, bx, by, plan, pal, litp, rng) {
       if (c.h >= 3 && !c.caps && rng() < 0.55) { var q = rng(); o.roof = q < 0.3 ? 1 : q < 0.5 ? 2 : (q < 0.78 && c.h <= 16) ? 4 : (c.h >= 8 ? 3 : 1); }
       else if (c.pin) o.roof = 3;
       o.orn = c.shape || c.top ? (c.top === 'gable' ? ['butt'] : null) : pickOrn(c.h, rng, !!c.row);
+      o.ws = c.ws != null ? c.ws : wstyle;
+      if (c.glass) { o.pal = 8; o.ws = 2; o.orn = ['belt']; o.pier = false; o.corn = false; o.roof = 0; }
+      else if (c.h >= 12 && !c.caps && !c.top && !c.shape && !c.row && rng() < 0.4) { o.top = TOPS[Math.floor(rng() * TOPS.length)]; o.tc = rng() < 0.6 ? 4 : Math.floor(rng() * 4); }
       if (c.row) o.roof = 9;
-      else if (!c.caps && c.h >= 3 && !c.top && !c.shape) { var q2 = rng(); if (q2 < 0.2) o.roof = 5; else if (q2 < 0.3) o.roof = 6; else if (q2 < 0.38 && c.h <= 12) o.roof = 7; else if (q2 < 0.48 && c.h <= 14) o.roof = 8; }
+      else if (!c.caps && c.h >= 3 && !o.top && !c.shape && !c.glass) { var q2 = rng(); if (q2 < 0.2) o.roof = 5; else if (q2 < 0.3) o.roof = 6; else if (q2 < 0.38 && c.h <= 12) o.roof = 7; else if (q2 < 0.48 && c.h <= 14) o.roof = 8; }
     }
     if (o.top || o.shape) o.roof = 0;
     grid[tgt] = o;
@@ -174,7 +186,7 @@ function fillBuildings(grid, par, rng, d, res) {
   for (x = 0; x < par.w; x++) for (y = 0; y < par.h; y++) {
     var ix = (par.y + y) * grid.W + (par.x + x); if (grid[ix] || occ[x][y]) continue;
     var edge = (x === 0 || y === 0 || x === par.w - 1 || y === par.h - 1), u = rng();
-    if (edge && u < fillP) { var hh = R(rng, 2, 4 + Math.round(d * 5)); grid[ix] = { g: 'pave', h: hh, ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : (rng() < 0.3 ? 4 : 0), orn: pickOrn(hh, rng, false) }; }
+    if (edge && u < fillP) { var hh = R(rng, 2, 4 + Math.round(d * 5)); grid[ix] = { g: 'pave', h: hh, ins: 0.03, pal: pickPal(rng), litp: litp, win: 'win', roof: rng() < 0.5 ? 1 : (rng() < 0.3 ? 4 : 0), orn: pickOrn(hh, rng, false), ws: Math.floor(rng() * 5) }; }
     else if (edge && u < fillP + 0.05) grid[ix] = { g: 'grass', deco: 'tree', tv: Math.floor(rng() * 3) };
     else if (edge) grid[ix] = furnish(rng, 0.4);
     else if (cb > 0 && rng() < 0.06 && putCourt(grid, par, x, y, rng)) cb--;

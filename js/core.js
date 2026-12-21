@@ -31,10 +31,6 @@ function vnoise(x, y, s) {
 function mod(a, n) { return ((a % n) + n) % n; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function R(rng, a, b) { return a + Math.floor(rng() * (b - a + 1)); }
-function district(i, j) {
-  var d = 0.6 * vnoise(i / 30, j / 30, 7) + 0.3 * vnoise(i / 10, j / 10, 8) + 0.1 * vnoise(i / 3, j / 3, 9);
-  return clamp((d - 0.22) * 2.0 + 0.12, 0, 1);
-}
 function shade(hex, f) {
   var n = parseInt(hex.slice(1), 16), r = clamp(Math.round((n >> 16) * f), 0, 255), g = clamp(Math.round(((n >> 8) & 255) * f), 0, 255), b = clamp(Math.round((n & 255) * f), 0, 255);
   return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
@@ -47,13 +43,18 @@ var PAL = [
   { top: '#dca445', hi: '#ffe08a', left: '#a0742a', right: '#5e4214' },
   { top: '#d4683c', hi: '#ff9e6e', left: '#9a4322', right: '#572513' },
   { top: '#c98e5c', hi: '#f5c493', left: '#8f5c35', right: '#503120' },
-  { top: '#4cbfa4', hi: '#92ecd2', left: '#2f8470', right: '#1a4a40' }
+  { top: '#4cbfa4', hi: '#92ecd2', left: '#2f8470', right: '#1a4a40' },
+  { top: '#d9c296', hi: '#fff0c8', left: '#9e8660', right: '#5a4a32' },   // limestone
+  { top: '#6c5a58', hi: '#b89a90', left: '#463836', right: '#261c1c' },   // black stone
+  { top: '#a8503c', hi: '#e08868', left: '#77301f', right: '#40180e' },   // brick
+  { top: '#6f93ac', hi: '#c4e4f4', left: '#456478', right: '#243642' },   // slate glass
+  { top: '#b9a26a', hi: '#f0dc9c', left: '#7e6a3e', right: '#45381f' }    // old brass
 ];
 var STAND = { top: '#b98650', hi: '#f0c088', left: '#7a5430', right: '#3e2a16' };
 var TREE = [colorSet('#3fb585'), colorSet('#7cc04e'), colorSet('#e8883a')];
 var TRUNK = { top: '#5a3a24', hi: '#8a5a38', left: '#3e2616', right: '#20120a' };
 var CONT = ['#e5782a', '#d03e2c', '#2eb394', '#eeb830', '#3f86d0', '#b3622f'].map(colorSet);
-var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e4029', grass: '#1f6244', sand: '#d6a766', water: '#0f4f66', field: '#27804f', lot: '#3d291b', quay: '#4a3524', walk: '#bba98e' };
+var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e4029', grass: '#1f6244', sand: '#d6a766', yard: '#493c30', rail: '#3a2e24', water: '#0f4f66', field: '#27804f', lot: '#3d291b', quay: '#4a3524', walk: '#bba98e' };
 
 /* ----- camera. World pixels are drawn at a fixed scale; S zooms the whole canvas so zooming never rebuilds a sprite ----- */
 var TW = 64, TH = 32, FH = 9, Z = 1, S = 1, camX = 0, camY = 0;
