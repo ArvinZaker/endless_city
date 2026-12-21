@@ -53,7 +53,7 @@ The mood is meant to be old Gotham: lots of verticals, pinnacles and crowns, cop
 
 ## The metro
 
-A raised line along one avenue in every highway square, and a crossing line in every other square, one passing over the other. Lines never stop: they ride their viaduct over water, highways and parks. Where a mountain is as high as the deck they go into it through a portal at deck height, and under an airfield they ramp down and run underground. Stations have platforms and canopies and are only built where there are buildings around them; trains have tapered cabs, lit windows and doors.
+A raised line along one avenue in every highway square, and a crossing line in every other square, one passing over the other. Lines never stop: they ride their viaduct over water, highways and parks. Where a mountain is as high as the deck they go into it through a portal at deck height, and under an airfield they ramp down and run underground. Stations have platforms and canopies and are only built where there are buildings around them, and trains stop only there, running straight through elsewhere; trains have tapered cabs, lit windows and doors.
 
 ## The railway
 

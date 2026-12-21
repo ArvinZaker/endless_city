@@ -35,6 +35,10 @@ function stationBuilt(ax, n, s) {                            // a station is onl
     return count >= 14;
   });
 }
+function hasStation(ax, n, s) {                               // platforms here: the same answer for what is drawn and where trains stop
+  var s0 = s - mod(s, STEP_ST) + 16;
+  return metroZ(ax, n, s0 + 0.5) >= MZ[ax] - 1 && !isWater(ax === 'j' ? XL(n) : s0, ax === 'j' ? s0 : YL(n)) && stationBuilt(ax, n, s0);
+}
 /* what this cell carries: the deck is drawn once, by the cell just past the line */
 function metroCell(i, j) {
   var out = null, n;
@@ -54,7 +58,7 @@ function drawMetro(g, ox, oy, Pt, mt, i, j) {
     function B(c0, c1, u0, u1, y0, y1, col, o) { if (J) box(g, ox, oy, c0, c1, u0, u1, y0, y1, col, o || NS); else box(g, ox, oy, u0, u1, c0, c1, y0, y1, col, o || NS); }
     var portal = under(ax, n, s - 1) || under(ax, n, s + 1);
     if (mod(s, 3) === 1 && zm > 14) B(-0.09, 0.09, 0.4, 0.6, 0, zm - 7, PIL, { noTop: true, nostroke: true });
-    var st = stationAt(s) && stationBuilt(ax, n, s) && zm >= MZ[ax] - 1 && !isWater(J ? XL(n) : s, J ? s : YL(n));
+    var st = stationAt(s) && hasStation(ax, n, s);
     if (st) {                                                                        // side platforms, a canopy over the far one, glass on the near one
       B(-0.98, -0.45, 0, 1, zm - 4, zm, CAN); B(0.45, 0.8, 0, 1, zm - 4, zm, CAN);
       if (mod(s, 2) === 0) B(-0.96, -0.9, 0.45, 0.55, zm, zm + 19, PIL);
@@ -72,9 +76,26 @@ function drawMetro(g, ox, oy, Pt, mt, i, j) {
     if (portal) { var pz = zm > 20 ? zm - 6 : 0; B(-0.66, -0.48, 0.2, 0.8, pz, pz + 30, STONE_); B(0.48, 0.66, 0.2, 0.8, pz, pz + 30, STONE_); B(-0.66, 0.66, 0.2, 0.8, pz + 30, pz + 38, STONE_); var lp = P3(0, 0.5, pz + 26); glow(g, lp[0], lp[1], 10, '120,255,200', 0.6); }
   });
 }
-/* Trains: every line runs a train each 96 cells, stopping at every station for a few seconds. Where a train is depends only on the time. */
-var TRUN = 12, TDWELL = 4, TSPACE = 96, TCAR = 1.3;
-function trainPos(t) { var T = TRUN + TDWELL, k = Math.floor(t / T), f = (t - k * T) / TRUN; return STEP_ST * (k + smooth(clamp(f, 0, 1))) + 16; }
+/* Trains: every line runs a train each three blocks of STEP_ST cells. A train stands for a few seconds where there is a station and
+   runs straight through where there is none; either way it takes the same time over a block, so where it is depends only on the time. */
+var TRUN = 12, TDWELL = 4, TSPACE = 3 * STEP_ST, TCAR = 1.3;
+function blockRun(tau, stopA, stopB) {                        // cells covered tau seconds into a block, smooth across both ends
+  var T = TRUN + TDWELL, V = STEP_ST / T, d = stopB ? TRUN : T;
+  if (tau >= d) return STEP_ST;
+  var u = tau / d, u2 = u * u, u3 = u2 * u;
+  return (u3 - 2 * u2 + u) * d * (stopA ? 0 : V) + (3 * u2 - 2 * u3) * STEP_ST + (u3 - u2) * d * (stopB ? 0 : V);
+}
+/* the noses of the trains of one line and direction that can be between lo and hi */
+function trainNoses(ax, n, dir, t, lo, hi) {
+  var T = TRUN + TDWELL, tt = t + hash(n, ax === 'j' ? 1 : 2, 45) * 40, B = Math.floor(tt / T), tau = tt - B * T;
+  var off = Math.floor(hash(n, dir + 2, 46) * 3) * STEP_ST + 16, half = 2 * (TCAR + 0.04);       // stopped, the train sits in the middle of the platform
+  var x0 = dir * (lo - off), x1 = dir * (hi - off), out = [];
+  for (var q = Math.floor((Math.min(x0, x1) / STEP_ST - B) / 3) - 1; q <= Math.ceil((Math.max(x0, x1) / STEP_ST - B) / 3) + 1; q++) {
+    var from = dir * STEP_ST * (B + 3 * q) + off, to = from + dir * STEP_ST;
+    out.push(from + dir * (blockRun(tau, hasStation(ax, n, from), hasStation(ax, n, to)) + half));
+  }
+  return out;
+}
 var TSIL = { top: '#e8e2d6', hi: '#fffaf0', left: '#d6cfc0', right: '#958e82' }, TROOF = colorSet('#8a7e70'), TSTRIPE = colorSet('#c4602c');
 function drawTrainCar(g, ax, dir, part) {                     // part 0 leading, 1 middle, 2 tail; drawn about the cell point (0,0)
   var J = ax === 'j', h = TCAR / 2 - 0.02, w = 0.17, ox = 48, oy = 46, Pt = mkP(ox, oy);
@@ -107,9 +128,10 @@ function emitTrains(view, t, items) {
       var n = J ? xLineAt(c) : yLineAt(c);
       if (n === null || !(J ? metroXLine(n) : metroYLine(n)) || (J ? XL(n) : YL(n)) !== c) continue;
       for (var dir = -1; dir <= 1; dir += 2) {
-        var base = dir * (trainPos(t + hash(n, J ? 1 : 2, 45) * 40)) + hash(n, dir + 2, 46) * TSPACE;
-        for (var k = Math.ceil((A[3] - 6 - base) / TSPACE); base + k * TSPACE < A[4] + 6; k++) {
-          var lead = base + k * TSPACE;
+        var noses = trainNoses(ax, n, dir, t, A[3] - 6, A[4] + 6);
+        for (var k = 0; k < noses.length; k++) {
+          var lead = noses[k];
+          if (lead < A[3] - 6 || lead > A[4] + 6) continue;
           for (var q = 0; q < 4; q++) {
             var s = lead - dir * q * (TCAR + 0.04), z = metroZ(ax, n, s);
             if (z < 1 || s < A[3] - 1 || s > A[4] + 1) continue;
