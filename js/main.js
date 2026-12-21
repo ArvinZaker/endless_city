@@ -38,8 +38,8 @@ function frame(now) {
   SQ = Math.min(zq, qcap); while (SQ > 0.5 && SQ > memq) SQ = SQ <= 0.75 ? 0.5 : SQ <= 1 ? 0.75 : SQ <= 1.5 ? 1 : 1.5;
   spriteBudget = SHOT ? 1e9 : (frameNo < 90 || holes > 30 ? 16 : 9); holes = 0;
   var t = SHOT ? SHOTT : now / 1000;
-  if (SHOT && !warmed) { warmed = true; for (var w = 0; w < 240; w++) { updateTraffic(view, 0.1, t - 24 + w * 0.1); updateShips(view, 0.1); } }
-  updateTraffic(view, dt / 1000, t); updateShips(view, dt / 1000);
+  if (SHOT && !warmed) { warmed = true; for (var w = 0; w < 240; w++) { updateTraffic(view, 0.1, t - 24 + w * 0.1); } }
+  updateTraffic(view, dt / 1000, t);
   /* the camera is applied by the graphics card, so the ground and buildings listed once stay right until the view leaves the listed area */
   if (!staticGood(vx0, vy0, vx1, vy1)) listStatic(vx0, vy0, vx1, vy1, maxH);
   else {
@@ -55,7 +55,7 @@ function frame(now) {
     if (info.node) emitSignals(items, cells[c], cells[c + 1], info, t);
     if (info.g !== 'water') emitPeds(items, cells[c], cells[c + 1], info, t);
   }
-  emitCars(view, items); emitTrains(view, t, items); emitRail(view, t, items); emitShips(view, items); emitPlanes(view, items, t);
+  emitCars(view, items); emitTrains(view, t, items); emitRail(view, t, items); emitShips(view, t, items); emitPlanes(view, items, t);
   items.sort(byKey);
   for (var k = 0, n = 0, nS = ST.nS; k < items.length || n < nS;) {
     if (n < nS && (k >= items.length || SK[n] <= items[k][0])) { emitActor(SA[n], SX[n], SY[n], 1); n++; }

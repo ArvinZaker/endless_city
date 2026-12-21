@@ -7,7 +7,7 @@ var overrides = new Map();
 var HS = 112, HOX = 56, HOY = 72;                       // highways are HS cells apart, never closer
 function hx(k) { return k * HS + HOX; }
 function hy(l) { return l * HS + HOY; }
-var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map(), cv: new Map(), cp: new Map(), rz: new Map(), st: new Map(), wl: new Map() };
+var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map(), cv: new Map(), cp: new Map(), rz: new Map(), st: new Map(), wl: new Map(), sl: new Map() };
 function worldFlush() { for (var k in WC) WC[k].clear(); infoCache.clear(); if (typeof netFlush === 'function') netFlush(); }
 function memo(map, key, fn, cap) { var v = map.get(key); if (v !== undefined) return v; v = fn(); if (map.size > (cap || 80000)) map.clear(); map.set(key, v); return v; }
 

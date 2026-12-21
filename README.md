@@ -69,7 +69,7 @@ The fleet follows real roads: mostly white, black, silver and grey, a few blue a
 
 ## Boats, planes and people
 
-Ferries, yachts, sailboats, jet skis and barges work the water; container ships, tankers and cruise ships keep to the sea. They turn away from land and from each other. Two jets at each airport land, taxi to a free stand, wait, push back and take off again. Airliners cross high over the city on their own lanes of sky. People walk the pavements between crossings and wander plazas, parks and beaches.
+Boats keep to shipping lanes: closed loops with one lane each way, on the rivers and on open sea. Ferries, yachts, sailboats and barges work the rivers; container ships, tankers, cruise ships, ferries, yachts and sailboats run the sea lanes. Loops never touch and the boats on one share a speed and are evenly spaced, so they cannot collide or get stuck. They pass under bridges. Two jets at each airport land, taxi to a free stand, wait, push back and take off again. Airliners cross high over the city on their own lanes of sky. People walk the pavements between crossings and wander plazas, parks and beaches.
 
 ## Settings
 

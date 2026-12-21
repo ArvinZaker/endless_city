@@ -89,35 +89,78 @@ function emitSignals(items, i, j, info, t) {
   items.push([i + j + 0.92, A, (x - y) * TW / 2, (x + y) * TH / 2]);
 }
 
-/* ----- boats and ships. They wander open water, turning away from land; big ships keep to the sea, small craft also work the rivers. ----- */
-var SHIPS = [], shipT = 0;
-var SHIPK = { box: { len: 7, v: 0.55, sea: true, clear: 7 }, tanker: { len: 6, v: 0.45, sea: true, clear: 7 }, cruise: { len: 6.5, v: 0.6, sea: true, clear: 7 }, ferry: { len: 2.8, v: 0.9, clear: 4 }, yacht: { len: 1.7, v: 1.1, clear: 3 }, sail: { len: 1.2, v: 0.5, clear: 3 }, jet: { len: 0.55, v: 2.6, clear: 3 }, barge: { len: 3, v: 0.4, clear: 4 } };
-function afloat(x, y) { var i = Math.floor(x), j = Math.floor(y); if (!isWater(i, j)) return false; var c = cellInfo(i, j); return c.g === 'water' && !c.wroad && !c.dock && !c.yacht && !corridor(i, j); }
-function openWater(x, y, r) { for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) if (!afloat(x + a * r / 2, y + b * r / 2)) return false; return true; }
-function updateShips(view, dt) {
-  if (reduce || !CFG.ships) { SHIPS.length = 0; return; }
-  shipT -= dt;
-  if (shipT <= 0) {
-    shipT = 0.6;
-    SHIPS = SHIPS.filter(function (s) { return s.x > view.imin - 30 && s.x < view.imax + 30 && s.y > view.jmin - 30 && s.y < view.jmax + 30 && s.stuck < 4; });
-    for (var n = 0; n < 40 && SHIPS.length < 26; n++) {
-      var x = view.imin - 8 + Math.random() * (view.imax - view.imin + 16), y = view.jmin - 8 + Math.random() * (view.jmax - view.jmin + 16);
-      if (!afloat(x, y)) continue;
-      var sea = isSea(Math.floor(x), Math.floor(y)), names = sea ? ['box', 'tanker', 'cruise', 'ferry', 'yacht', 'yacht', 'sail', 'sail', 'jet'] : ['ferry', 'yacht', 'sail', 'barge', 'jet'];
-      var name = names[Math.random() * names.length | 0], K = SHIPK[name];
-      if (!openWater(x, y, K.clear) || SHIPS.some(function (s) { return Math.hypot(s.x - x, s.y - y) < (SHIPK[s.k].len + K.len); })) continue;
-      SHIPS.push({ k: name, x: x, y: y, a: sea ? Math.random() * 6.283 : (Math.random() < 0.5 ? 1.5708 : -1.5708), col: Math.random() * 5 | 0, stuck: 0 });
-    }
+/* ----- boats and ships. They keep to shipping lanes: closed loops with one lane each way, up and down a river or a stretch of open
+   sea. No two loops touch, and the boats on a loop share one speed and are spaced evenly, so they can never meet, catch up or
+   get stuck. Like the airliners, their place is a function of time: nothing is spawned or steered. ----- */
+var SHIPK = { box: { len: 7 }, tanker: { len: 6 }, cruise: { len: 6.5 }, ferry: { len: 2.8 }, yacht: { len: 1.7 }, sail: { len: 1.2 }, barge: { len: 3 } };
+var SEAK = ['box', 'tanker', 'cruise', 'ferry', 'yacht', 'sail'], RIVK = ['ferry', 'yacht', 'sail', 'barge'];
+var SEA = { s: 16, t: 96, off: 3.5, v: 0.55 }, RIV = { t: 160, off: 2.5, v: 0.7 }, APART_SHIP = 32;
+function riverMid(k, y) { return k * RS + 214 + (vnoise(y / 70, k * 7.3, 203) - 0.5) * 44 + (vnoise(y / 19, k * 3.1, 207) - 0.5) * 8; }
+/* the stretches [y0, y1] of one tile along j where the whole width of a loop is clear */
+function clearRuns(n, len, clear) {
+  var out = [], from = null;
+  for (var y = n * len + 8; y <= (n + 1) * len - 8; y++) {
+    var ok = y < (n + 1) * len - 8 && clear(y);
+    if (ok && from === null) from = y;
+    if (!ok && from !== null) { if (y - from >= 32) out.push([from + 6, y - 7]); from = null; }
   }
-  SHIPS.forEach(function (s) {
-    var K = SHIPK[s.k], look = K.len / 2 + K.clear * 0.7;
-    function free(a) { for (var d = K.len / 2; d <= look; d += 1.5) if (!openWater(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, K.clear * 0.6)) return false; return true; }
-    var blocked = !free(s.a) || SHIPS.some(function (o) { if (o === s) return false; var dx = o.x - s.x, dy = o.y - s.y, d = Math.hypot(dx, dy); return d < (K.len + SHIPK[o.k].len) * 0.7 && dx * Math.cos(s.a) + dy * Math.sin(s.a) > d * 0.6; });
-    if (blocked) { var turn = free(s.a + 0.8) ? 1 : -1; s.a += turn * dt * (K.len > 3 ? 0.45 : 1.3); s.stuck += dt * 0.35; if (!openWater(s.x + Math.cos(s.a) * (K.len / 2 + 0.6), s.y + Math.sin(s.a) * (K.len / 2 + 0.6), 1)) return; }
-    else s.stuck = Math.max(0, s.stuck - dt);
-    var v = K.v * (blocked ? 0.35 : 1); s.x += Math.cos(s.a) * v * dt; s.y += Math.sin(s.a) * v * dt;
+  return out;
+}
+function navigable(x, y) { var i = Math.floor(x), j = Math.floor(y); return !overrides.has(i + ',' + j); }
+function seaLoops(m, n) {
+  return memo(WC.sl, 's' + m + ',' + n, function () {
+    var x = m * SEA.s + 8;
+    if (hash(m, n, 330) < 0.35) return [];                     // not every stretch of sea is a route
+    return clearRuns(n, SEA.t, function (y) {
+      if (Math.abs(mod(x - riverMid(Math.floor(x / RS), y) + RS / 2, RS) - RS / 2) < 16) return false;   // river traffic has that water
+      for (var d = -6; d <= 6; d++) if (!isSea(Math.floor(x + d), y) || !navigable(x + d, y)) return false;
+      return true;
+    });
   });
 }
+function riverLoops(k, n) {
+  return memo(WC.sl, 'r' + k + ',' + n, function () {
+    return clearRuns(n, RIV.t, function (y) {
+      var c = riverMid(k, y + 0.5);
+      for (var d = -3; d <= 3; d++) if (!isWater(Math.floor(c + d), y) || !navigable(c + d, y)) return false;
+      return true;
+    });
+  });
+}
+/* where a boat is after d cells round a loop: up one lane, across the end, down the other, across the start */
+function loopAt(run, mid, off, d) {
+  var L = run[1] - run[0], T = Math.PI * off, a, y;
+  d = mod(d, 2 * (L + T));
+  if (d < L) { y = run[0] + d; return [mid(y) - off, y]; }
+  if (d < L + T) { a = (d - L) / off; return [mid(run[1]) - off * Math.cos(a), run[1] + off * Math.sin(a)]; }
+  if (d < 2 * L + T) { y = run[1] - (d - L - T); return [mid(y) + off, y]; }
+  a = (d - 2 * L - T) / off; return [mid(run[0]) + off * Math.cos(a), run[0] - off * Math.sin(a)];
+}
+function shipsOn(out, view, run, mid, off, v, names, a, b, t) {
+  if (run[1] < view.jmin - 8 || run[0] > view.jmax + 8) return;
+  var per = 2 * (run[1] - run[0] + Math.PI * off), count = Math.max(1, Math.floor(per / APART_SHIP));
+  for (var q = 0; q < count; q++) {
+    var d = v * t + per * (q / count + hash(a, b, 331)), p = loopAt(run, mid, off, d);
+    if (p[0] < view.imin - 8 || p[0] > view.imax + 8 || p[1] < view.jmin - 8 || p[1] > view.jmax + 8) continue;
+    var ahead = loopAt(run, mid, off, d + 0.6), id = Math.floor(hash(a * 31 + q, b * 17 + run[0], 332) * 9973);
+    out.push({ k: names[id % names.length], x: p[0], y: p[1], a: Math.atan2(ahead[1] - p[1], ahead[0] - p[0]), col: id % 5, n: id });
+  }
+}
+function shipsInView(view, t) {
+  var out = [];
+  for (var m = Math.floor((view.imin - 16) / SEA.s); m <= Math.floor((view.imax + 16) / SEA.s); m++)
+    for (var n = Math.floor((view.jmin - 8) / SEA.t); n <= Math.floor((view.jmax + 8) / SEA.t); n++) {
+      var x = m * SEA.s + 8, mid = function () { return x; };
+      seaLoops(m, n).forEach(function (run) { shipsOn(out, view, run, mid, SEA.off, SEA.v, SEAK, m, n, t); });
+    }
+  for (var k = Math.floor((view.imin - 250) / RS); k <= Math.floor((view.imax - 180) / RS); k++)
+    for (var r = Math.floor((view.jmin - 8) / RIV.t); r <= Math.floor((view.jmax + 8) / RIV.t); r++) {
+      var rm = function (y) { return riverMid(k, y); };
+      riverLoops(k, r).forEach(function (run) { shipsOn(out, view, run, rm, RIV.off, RIV.v, RIVK, k, r, t); });
+    }
+  return out;
+}
+function onBridge(x, y) { return !!cellInfo(Math.floor(x), Math.floor(y)).wroad; }
 var HULL = ['#c8432a', '#2e8fb0', '#e0a030', '#3a8a5a', '#a04a8a'].map(colorSet);
 function shipSprite(name, h, col, part, parts) {
   return actorSprite('ship|' + name + h + '|' + col + '|' + part, 220, 180, 110, 110, function (g) {
@@ -148,13 +191,16 @@ function shipSprite(name, h, col, part, parts) {
   });
 }
 var LIT_W = { top: '#bff0f0', hi: '#bff0f0', left: '#bff0f0', right: '#bff0f0' };
-function emitShips(view, items) {
-  for (var n = 0; n < SHIPS.length; n++) {
-    var s = SHIPS[n], K = SHIPK[s.k], h = mod(Math.round(s.a / 6.2832 * 32), 32), an = h / 32 * 6.2832, parts = K.len > 4 ? 4 : K.len > 2 ? 2 : 1;
-    if (s.x < view.imin - 8 || s.x > view.imax + 8 || s.y < view.jmin - 8 || s.y > view.jmax + 8) continue;
+function emitShips(view, t, items) {
+  if (reduce || !CFG.ships) return;
+  var ships = shipsInView(view, t);
+  for (var n = 0; n < ships.length; n++) {
+    var s = ships[n], K = SHIPK[s.k], h = mod(Math.round(s.a / 6.2832 * 32), 32), an = h / 32 * 6.2832, parts = K.len > 4 ? 4 : K.len > 2 ? 2 : 1, half = K.len / parts / 2;
     for (var p = 0; p < parts; p++) {
       var u = -K.len / 2 + (p + 0.5) * K.len / parts, cx = s.x + Math.cos(an) * u, cy = s.y + Math.sin(an) * u;
-      items.push([Math.floor(cx + 0.4) + Math.floor(cy + 0.4) + 0.9 + p * (Math.cos(an) + Math.sin(an) > 0 ? 1e-3 : -1e-3), shipSprite(s.k, h, s.col, p, parts), (s.x - s.y) * TW / 2, (s.x + s.y) * TH / 2 + Math.sin(performance.now() / 700 + n * 2) * 0.6]);
+      /* a street bridge is painted with the ground, so the piece of hull beneath it is left out: the boat passes under */
+      if (onBridge(cx, cy) || onBridge(cx - Math.cos(an) * half, cy - Math.sin(an) * half) || onBridge(cx + Math.cos(an) * half, cy + Math.sin(an) * half)) continue;
+      items.push([Math.floor(cx + 0.4) + Math.floor(cy + 0.4) + 0.9 + p * (Math.cos(an) + Math.sin(an) > 0 ? 1e-3 : -1e-3), shipSprite(s.k, h, s.col, p, parts), (s.x - s.y) * TW / 2, (s.x + s.y) * TH / 2 + Math.sin(t / 0.7 + s.n) * 0.6]);
     }
   }
 }
