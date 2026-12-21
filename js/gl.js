@@ -21,7 +21,7 @@ var pages = [], frameNo = 0, INSTF = 10, instCap = 8192, instData = new Float32A
   gl.useProgram(p); GLP = p; uCam = gl.getUniformLocation(p, 'uCam');
   gl.uniform1i(gl.getUniformLocation(p, 'uTex'), 0);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
-  var tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+  atlasTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlasTex);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, PW, PW, LAYERS);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -37,8 +37,14 @@ var GLP, uCam, instBuf, instBufBytes;
 
 /* ----- atlas: shelf packing per layer; when full, the layer that was drawn from longest ago is wiped and its sprites are rebuilt on demand ----- */
 var curL = 0, HCLS = [16, 20, 25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1300, 1700, 2200, 3000, 4096];
+var wipeFB = null, atlasTex;                                  // no initialiser: the setup above has already filled atlasTex
+function clearLayer(L) {                                       // old pixels left between sprites would show as hairlines
+  if (!wipeFB) wipeFB = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, wipeFB); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, atlasTex, 0, L);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
 function wipeLayer(L) {
-  var pg = pages[L];
+  var pg = pages[L]; clearLayer(L);
   for (var k = 0; k < pg.items.length; k++) { var it = pg.items[k], r = it.map.get(it.key); it.e.dead = true; if (r && r.e === it.e) it.map.delete(it.key); }
   pg.items = []; pg.shelves = {}; pg.y = 0;
 }
@@ -59,7 +65,7 @@ function atlasAlloc(w, h, key, map) {
   s.x += aw; pg.items.push({ map: map, key: key, e: e });
   return e;
 }
-function atlasReset() { for (var L = 0; L < LAYERS; L++) { pages[L].shelves = {}; pages[L].y = 0; pages[L].items = []; } curL = 0; }
+function atlasReset() { for (var L = 0; L < LAYERS; L++) { clearLayer(L); pages[L].shelves = {}; pages[L].y = 0; pages[L].items = []; } curL = 0; }
 var scratch = document.createElement('canvas'), sctx;
 function scratchCtx(w, h) {
   if (!sctx || w > scratch.width || h > scratch.height) { scratch.width = Math.max(w, scratch.width, 320); scratch.height = Math.max(h, scratch.height, 1200); sctx = scratch.getContext('2d', { willReadFrequently: true }); }

@@ -1,7 +1,7 @@
 'use strict';
 /* Build mode: place buildings and paint tiles; edits are saved per seed in localStorage and can be exported. */
   var edits = [], mode = false, tool = 'build', ghost = null;
-  var STORE = 'endless-city:v2:';
+  var STORE = 'endless-city:v3:';
   function loadEdits() { try { edits = JSON.parse(localStorage.getItem(STORE + SEED) || '[]'); } catch (e) { edits = []; } if (!Array.isArray(edits)) edits = []; }
   function saveEdits() { try { localStorage.setItem(STORE + SEED, JSON.stringify(edits)); } catch (e) {} }
   var TILEINFO = { road: { g: 'road', road: 'x' }, grass: { g: 'grass' }, plaza: { g: 'plaza' }, water: { g: 'water' }, sand: { g: 'sand' }, pave: { g: 'pave' }, tennis: { g: 'pave', court: 'tennis', half: 0 }, basket: { g: 'pave', court: 'basket', half: 0 }, cafe: { g: 'plaza', deco: 'cafe', uv: 0 }, bench: { g: 'plaza', deco: 'bench' } };
@@ -24,7 +24,7 @@
         cells.forEach(function (c) {
           var pc = pl.c[c[0]][c[1]], o;
           if (!pc) o = { g: 'pave', deco: ((c[0] + c[1]) % 2) ? 'tree' : null };
-          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win', pier: !!pc.pier, roof: pc.pin ? 3 : 0 };
+          else o = { g: 'pave', h: pc.h, ins: 0.03, pal: e.pal, caps: pc.caps || null, fl: pc.fl || null, litp: litp, win: 'win', pier: !!pc.pier, shape: pc.shape, top: pc.top, tc: pc.tc, clock: pc.clock, chim: pc.chim, roof: pc.pin ? 3 : 0 };
           overrides.set(c[2], o); owner.set(c[2], n);
         });
       } else if (e.t === 't') {
@@ -89,11 +89,11 @@ document.getElementById('import').addEventListener('click', function () { fileEl
 fileEl.addEventListener('change', function () {
   var f = fileEl.files[0]; if (!f) return;
   var rd = new FileReader(); rd.onload = function () {
-    try { var d = JSON.parse(rd.result); if (d && Array.isArray(d.edits)) { if (d.seed !== SEED) { SEED = d.seed % 100000; try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {} bfCache.clear(); blCache.clear(); mgCache.clear(); mjCache.clear(); runCache.clear(); } edits = d.edits; saveEdits(); rebuildOverrides(); msg.textContent = 'Imported ' + edits.length + ' changes.'; } else msg.textContent = 'That file is not a city export.'; } catch (e) { msg.textContent = 'That file is not a city export.'; }
+    try { var d = JSON.parse(rd.result); if (d && Array.isArray(d.edits)) { if (d.seed !== SEED) { SEED = d.seed % 100000; try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {} } edits = d.edits; saveEdits(); rebuildOverrides(); msg.textContent = 'Imported ' + edits.length + ' changes.'; } else msg.textContent = 'That file is not a city export.'; } catch (e) { msg.textContent = 'That file is not a city export.'; }
   }; rd.readAsText(f); fileEl.value = '';
 });
 document.getElementById('new').addEventListener('click', function () {
-  SEED = 1 + Math.floor(Math.random() * 99998); bfCache.clear(); blCache.clear(); mgCache.clear(); mjCache.clear(); runCache.clear(); loadEdits(); rebuildOverrides();
+  SEED = 1 + Math.floor(Math.random() * 99998); loadEdits(); rebuildOverrides();
   camX = -W * 0.05; camY = -H * 0.1; vx = vy = 0;
   try { history.replaceState(null, '', '?seed=' + SEED); } catch (e) {}
 });

@@ -1,77 +1,116 @@
 'use strict';
-/* Elevated metro. A few trunk avenues carry a line; a branch sometimes leaves a trunk at a crossing and runs a few blocks.
-   A segment is only built when it and both of its end crossings are dry, so the viaduct never reaches into water. */
-function trunkJ(a) { return hash(a, 0, 61) < 0.05; }          // avenue i = a*P, running along j
-function trunkI(c) { return hash(0, c, 62) < 0.05; }          // avenue j = c*P, running along i
-function branchSeg(s, seg, trunkFn, tag) {
-  for (var c = seg - 5; c <= seg + 6; c++) {
-    if (!trunkFn(c)) continue;
-    if (hash(s, c, tag) >= 0.2) continue;
-    var dir = hash(s, c, tag + 1) < 0.5 ? 1 : -1, L = 1 + Math.floor(hash(s, c, tag + 2) * 4);
-    if (dir > 0 ? (seg >= c && seg < c + L) : (seg >= c - L && seg < c)) return true;
-  }
-  return false;
+/* The metro. Lines run on for ever along their avenue, on their own viaduct over water and highways. Where a great park, the airport or a
+   mountain is in the way the track ramps down into a portal and carries on underground, so a line never simply stops. */
+var MZ = { j: 5.4 * FH, i: 7.2 * FH }, STEP_ST = 32;
+var muCache = new Map();
+function solid(ax, n, s) {                                    // something the viaduct cannot cross at cell s
+  var key = ax + n + ',' + s, v = muCache.get(key); if (v !== undefined) return v;
+  var c = ax === 'j' ? XL(n) : YL(n), x = ax === 'j' ? c : s, y = ax === 'j' ? s : c, k = Math.floor((x - HOX) / HS), l = Math.floor((y - HOY) / HS), pr = parkRect(k, l);
+  v = !!(pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) || inAirport(x, y, 1) || mountH(Math.floor(x), Math.floor(y)) > 3 || mountH(Math.floor(x) - 1, Math.floor(y)) > 3;   // low foothills pass under the deck
+  if (muCache.size > 60000) muCache.clear();
+  muCache.set(key, v); return v;
 }
-var mjCache = new Map();
-function hwOverMetro(ax, s, seg) {                            // the metro keeps off any stretch where a highway crosses it, or the two decks would meet
-  for (var e = seg; e <= seg + 1; e++) for (var q = s - 1; q <= s; q++) if (ax === 'J' ? (HI(e) && hwRun('I', e, q)) : (HJ(e) && hwRun('J', e, q))) return true;
-  return false;
+var SHORT = 24;                                               // a stretch of viaduct shorter than this stays in the tunnel
+function under(ax, n, s) {                                    // is the line in tunnel at cell s along it
+  if (solid(ax, n, s)) return true;
+  var back = 0, ahead = 0, q;
+  for (q = 1; q < SHORT && !back; q++) if (solid(ax, n, s - q)) back = q;
+  if (!back) return false;
+  for (q = 1; q <= SHORT - back && !ahead; q++) if (solid(ax, n, s + q)) ahead = q;
+  return ahead > 0;
 }
-/* a stretch is only built where every cell of it, and both end crossings, is ordinary street: never water, never a park the avenue disappears into */
-function segRoad(ax, s, seg) { for (var k = 0; k <= P; k++) if ((ax === 'J' ? roadKind(s * P, seg * P + k) : roadKind(seg * P + k, s * P)) !== 'road') return false; return true; }
-function rawJ(a, seg) {
-  var k = 'rJ' + a + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = !HJ(a) && !hwOverMetro('J', a, seg) && (trunkJ(a) || branchSeg(a, seg, trunkI, 65)) && segRoad('J', a, seg);
-  mjCache.set(k, v); return v;
+function metroZ(ax, n, s) {                                   // deck height at position s: ramps down over seven cells to a portal
+  var c = Math.floor(s), d = 8;
+  if (under(ax, n, c)) return -1;
+  for (var q = 1; q < 8; q++) if (under(ax, n, c - q) || under(ax, n, c + q)) { d = q; break; }
+  return MZ[ax] * clamp(d / 8, 0.04, 1);
 }
-function rawI(c, seg) {
-  var k = 'rI' + c + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = !HI(c) && !hwOverMetro('I', c, seg) && (trunkI(c) || branchSeg(c, seg, trunkJ, 68)) && segRoad('I', c, seg);
-  mjCache.set(k, v); return v;
-}
-function metroJ(a, seg) { return rawJ(a, seg); }               // avenue i = a*P, running along j
-function metroI(c, seg) {                                      // lines never cross: where a north-south line runs straight through, an east-west one stops short (a three-way at most)
-  var k = 'I' + c + ',' + seg, v = mjCache.get(k); if (v !== undefined) return v;
-  v = rawI(c, seg) && !(rawJ(seg, c - 1) && rawJ(seg, c) && rawI(c, seg - 1));
-  if (mjCache.size > 30000) mjCache.clear();
-  mjCache.set(k, v); return v;
-}
-function stationAt(axis, s, seg) {
-  var f = axis === 'J' ? metroJ : metroI;
-  var q = mod(seg, 12);                                          // a station at each end of a line, and where a very long line is cut into runs
-  return !f(s, seg - 1) || !f(s, seg + 1) || q === 0 || q === 11;
-}
-/* what the cell carries: for each axis the avenue, the stretch, the track centre line c (the seam between the two lanes) and its arms */
-function metroInfo(i, j) {
-  var li = mod(i, P), lj = mod(j, P), bi = Math.floor(i / P), bj = Math.floor(j / P), inJ = li < 2, inI = lj < 2, out = null, m0, m1;
-  if (inJ) {
-    var aj = { mj: false, pj: false }, segJ = bj;
-    if (!inI) { if (metroJ(bi, bj)) aj.mj = aj.pj = true; }
-    else { m0 = metroJ(bi, bj - 1); m1 = metroJ(bi, bj); segJ = m1 ? bj : bj - 1; if (lj === 0) { aj.mj = m0; aj.pj = m0 || m1; } else { aj.mj = m0 || m1; aj.pj = m1; } }
-    if (aj.mj || aj.pj) {
-      out = out || {}; out.J = { street: bi, seg: segJ, c: li === 0 ? 1 : 0, mj: aj.mj, pj: aj.pj, st: !inI && lj >= 4 && lj <= 7 && stationAt('J', bi, bj) };
-    }
-  }
-  if (inI) {
-    var ai = { mi: false, pi: false }, segI = bi;
-    if (!inJ) { if (metroI(bj, bi)) ai.mi = ai.pi = true; }
-    else { m0 = metroI(bj, bi - 1); m1 = metroI(bj, bi); segI = m1 ? bi : bi - 1; if (li === 0) { ai.mi = m0; ai.pi = m0 || m1; } else { ai.mi = m0 || m1; ai.pi = m1; } }
-    if (ai.mi || ai.pi) {
-      out = out || {}; out.I = { street: bj, seg: segI, c: lj === 0 ? 1 : 0, mi: ai.mi, pi: ai.pi, st: !inJ && li >= 4 && li <= 7 && stationAt('I', bj, bi) };
-    }
-  }
+function stationAt(s) { var u = mod(s, STEP_ST); return u >= 13 && u < 19; }
+/* what this cell carries: the deck is drawn once, by the cell just past the line */
+function metroCell(i, j) {
+  var out = null, n;
+  n = xLineAt(i);
+  if (n !== null && metroXLine(n) && XL(n) === i && !under('j', n, j)) out = { J: n, z: metroZ('j', n, j + 0.5) };
+  n = yLineAt(j);
+  if (n !== null && metroYLine(n) && YL(n) === j && !under('i', n, i)) { out = out || { z: 0 }; out.I = n; out.z = Math.max(out.z, metroZ('i', n, i + 0.5)); }
   return out;
 }
-/* continuous run of stretches, cut into windows of 12 so every cell agrees on where a train turns round */
-var runCache = new Map();
-function runOf(axis, street, seg) {
-  var f = axis === 'J' ? metroJ : metroI, w0 = Math.floor(seg / 12) * 12, w1 = w0 + 11, s0 = seg, s1 = seg;
-  var key = axis + street + ',' + s0 + ',' + w0, r = null;
-  while (s0 > w0 && f(street, s0 - 1)) s0--;
-  while (s1 < w1 && f(street, s1 + 1)) s1++;
-  key = axis + street + ',' + s0 + ',' + s1; r = runCache.get(key);
-  if (r) return r;
-  r = { lo: s0 * P + 6, hi: s1 * P + 6, ph: hash(street, s0, 44), per: 70 + hash(street, s0, 45) * 60 };
-  if (runCache.size > 3000) runCache.clear();
-  runCache.set(key, r); return r;
+var TRK = { top: '#3a2415', hi: '#e89a58', left: '#5a3820', right: '#22120a' }, CAN = { top: '#d9904a', hi: '#ffd08a', left: '#8f5628', right: '#3a1d0d' };
+function drawMetro(g, ox, oy, Pt, mt, i, j) {
+  [['j', mt.J], ['i', mt.I]].forEach(function (L) {
+    var ax = L[0], n = L[1]; if (n === undefined) return;
+    var J = ax === 'j', s = J ? j : i, z0 = metroZ(ax, n, s), z1 = metroZ(ax, n, s + 1), zm = metroZ(ax, n, s + 0.5);
+    if (z0 < 0) z0 = 0; if (z1 < 0) z1 = 0;
+    function P3(c, u, z) { return J ? Pt(c, u, z) : Pt(u, c, z); }                  // c across the line (0 = its centre), u along the cell
+    function B(c0, c1, u0, u1, y0, y1, col, o) { if (J) box(g, ox, oy, c0, c1, u0, u1, y0, y1, col, o || NS); else box(g, ox, oy, u0, u1, c0, c1, y0, y1, col, o || NS); }
+    var portal = under(ax, n, s - 1) || under(ax, n, s + 1);
+    if (mod(s, 3) === 1 && zm > 14) B(-0.09, 0.09, 0.4, 0.6, 0, zm - 7, PIL, { noTop: true, nostroke: true });
+    var st = stationAt(s) && zm >= MZ[ax] - 1 && !isWater(J ? XL(n) : s, J ? s : YL(n));
+    if (st) {                                                                        // side platforms, a canopy over the far one, glass on the near one
+      B(-0.98, -0.45, 0, 1, zm - 4, zm, CAN); B(0.45, 0.8, 0, 1, zm - 4, zm, CAN);
+      if (mod(s, 2) === 0) B(-0.96, -0.9, 0.45, 0.55, zm, zm + 19, PIL);
+      B(-1.0, -0.45, -0.01, 1.01, zm + 19, zm + 22, CAN, { nostroke: true });
+      B(-0.98, -0.94, 0, 1, zm, zm + 8, LIT);
+      var wp = P3(-0.7, 0.5, zm + 12); glow(g, wp[0], wp[1], 14, '255,214,150', 0.45);
+    }
+    poly(g, [P3(0.45, 0, z0 - 6), P3(0.45, 1, z1 - 6), P3(0.45, 1, z1), P3(0.45, 0, z0)], J ? TRK.right : TRK.left, true);
+    poly(g, [P3(-0.45, 0, z0), P3(-0.45, 1, z1), P3(0.45, 1, z1), P3(0.45, 0, z0)], '#2c1c12', true);
+    g.strokeStyle = 'rgba(90,56,34,.9)'; g.lineWidth = 2;
+    for (var q = 0.12; q < 1; q += 0.25) { var a = P3(-0.4, q, z0 + (z1 - z0) * q), b = P3(0.4, q, z0 + (z1 - z0) * q); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.strokeStyle = 'rgba(255,212,155,.85)'; g.lineWidth = 0.9;
+    [-0.32, -0.14, 0.14, 0.32].forEach(function (c) { var a = P3(c, 0, z0 + 0.5), b = P3(c, 1, z1 + 0.5); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
+    if (st) B(0.76, 0.8, 0, 1, zm, zm + 5, LIT);
+    if (portal) { B(-0.66, -0.48, 0.2, 0.8, 0, 26, STONE_); B(0.48, 0.66, 0.2, 0.8, 0, 26, STONE_); B(-0.66, 0.66, 0.2, 0.8, 26, 34, STONE_); var lp = P3(0, 0.5, 22); glow(g, lp[0], lp[1], 10, '120,255,200', 0.6); }
+  });
 }
+/* Trains: every line runs a train each 96 cells, stopping at every station for a few seconds. Where a train is depends only on the time. */
+var TRUN = 12, TDWELL = 4, TSPACE = 96, TCAR = 1.3;
+function trainPos(t) { var T = TRUN + TDWELL, k = Math.floor(t / T), f = (t - k * T) / TRUN; return STEP_ST * (k + smooth(clamp(f, 0, 1))) + 16; }
+var TSIL = { top: '#e8e2d6', hi: '#fffaf0', left: '#d6cfc0', right: '#958e82' }, TROOF = colorSet('#8a7e70'), TSTRIPE = colorSet('#c4602c');
+function drawTrainCar(g, ax, dir, part) {                     // part 0 leading, 1 middle, 2 tail; drawn about the cell point (0,0)
+  var J = ax === 'j', h = TCAR / 2 - 0.02, w = 0.17, ox = 48, oy = 46, Pt = mkP(ox, oy);
+  var nose = part === 0 ? 1 : part === 2 ? -1 : 0, n = 0.3;
+  function map(p) { var u = p[0] * dir, c = p[1]; return J ? [c, u] : [u, c]; }
+  function body(k, cut) {                                       // the outline, k wide, with a tapered end where the cab is
+    var f = [[-h, -w * k], [h, -w * k], [h, w * k], [-h, w * k]];
+    if (nose > 0) f = [[-h, -w * k], [h - n - cut, -w * k], [h - cut, -w * k * 0.4], [h - cut, w * k * 0.4], [h - n - cut, w * k], [-h, w * k]];
+    if (nose < 0) f = [[-h + n + cut, -w * k], [h, -w * k], [h, w * k], [-h + n + cut, w * k], [-h + cut, w * k * 0.4], [-h + cut, -w * k * 0.4]];
+    return f.map(map);
+  }
+  prism(g, ox, oy, body(0.8, 0.06), 0, 3, DARK);
+  prism(g, ox, oy, body(1, 0), 3, 8.5, TSIL);
+  prism(g, ox, oy, body(1.03, 0), 5, 7, TSTRIPE, { noTop: true });
+  prism(g, ox, oy, body(1, 0.03), 8.5, 15, { top: '#201812', left: '#2c1f18', right: '#1c1410' });
+  prism(g, ox, oy, body(1, 0.07), 15, 17, TSIL);
+  prism(g, ox, oy, body(0.72, 0.14), 17, 19, TROOF);
+  /* lit windows and two doors along the side that faces us */
+  var side = J ? [w, 0] : [0, w], a0 = nose < 0 ? -h + n + 0.04 : -h + 0.05, a1 = nose > 0 ? h - n - 0.04 : h - 0.05, cnt = 6, step = (a1 - a0) / cnt;
+  function on(u, y) { var v = u * dir; return J ? Pt(side[0] + 0.004, v, y) : Pt(v, side[1] + 0.004, y); }
+  for (var k = 0; k < cnt; k++) { var u0 = a0 + k * step + 0.02, u1 = a0 + (k + 1) * step - 0.02, door = k === 1 || k === 4; poly(g, [on(u0, door ? 4 : 9.5), on(u1, door ? 4 : 9.5), on(u1, 14), on(u0, 14)], door ? '#7a6a58' : '#ffd98a'); if (door) poly(g, [on(u0 + 0.02, 9.5), on(u1 - 0.02, 9.5), on(u1 - 0.02, 13.5), on(u0 + 0.02, 13.5)], '#ffe8b0'); }
+  if (nose) { var tip = map([nose * (h - 0.02), 0]), p = Pt(tip[0], tip[1], 6); if (tip[0] + tip[1] > -0.1) { glow(g, p[0], p[1], 9, nose > 0 ? '255,244,200' : '255,70,50', 0.95); g.fillStyle = nose > 0 ? '#fff8e0' : '#ff6a50'; g.fillRect(p[0] - 2, p[1] - 1, 4, 2.4); } }
+}
+/* add every train car in view to the frame's list */
+function emitTrains(view, t, items) {
+  if (reduce || !CFG.trains) return;
+  [['j', view.imin, view.imax, view.jmin, view.jmax], ['i', view.jmin, view.jmax, view.imin, view.imax]].forEach(function (A) {
+    var ax = A[0], J = ax === 'j';
+    for (var c = A[1]; c <= A[2]; c++) {
+      var n = J ? xLineAt(c) : yLineAt(c);
+      if (n === null || !(J ? metroXLine(n) : metroYLine(n)) || (J ? XL(n) : YL(n)) !== c) continue;
+      for (var dir = -1; dir <= 1; dir += 2) {
+        var base = dir * (trainPos(t + hash(n, J ? 1 : 2, 45) * 40)) + hash(n, dir + 2, 46) * TSPACE;
+        for (var k = Math.ceil((A[3] - 6 - base) / TSPACE); base + k * TSPACE < A[4] + 6; k++) {
+          var lead = base + k * TSPACE;
+          for (var q = 0; q < 4; q++) {
+            var s = lead - dir * q * (TCAR + 0.04), z = metroZ(ax, n, s);
+            if (z < 1 || s < A[3] - 1 || s > A[4] + 1) continue;
+            var across = c + dir * (J ? -0.23 : 0.23), x = J ? across : s, y = J ? s : across, part = q === 0 ? 0 : q === 3 ? 2 : 1;
+            var spr = trainSprite(ax, dir, part);
+            items.push([Math.floor(x + (J ? 0.2 : 0.6)) + Math.floor(y + (J ? 0.6 : 0.2)) + 0.99 + z / 200, spr, (x - y) * TW / 2, (x + y) * TH / 2 - z - 1]);
+          }
+        }
+      }
+    }
+  });
+}
+function trainSprite(ax, dir, part) { return actorSprite('train' + ax + dir + part, 96, 72, 48, 46, function (g) { drawTrainCar(g, ax, dir, part); }); }

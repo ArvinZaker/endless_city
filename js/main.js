@@ -1,6 +1,6 @@
 'use strict';
 /* Frame loop, camera, input. World pixels are drawn under one transform (centre + camera + zoom S). */
-var holes = 0, dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
+var warmed = false, holes = 0, dtS = 16.7, zT = 0, zAx = 0, zAy = 0, pfCur = 0, pendX = 0, pendY = 0;
 var last = performance.now(), vx = 0, vy = 0, drifting = !reduce && !SHOT, grabbed = false, birdsReady = false;
 var posEl = document.getElementById('pos'), hint = document.getElementById('hint');
 var BG = '#150d09', mT = QS.match(/[?&]t=(\d+)/), SHOTT = mT ? +mT[1] : 40, mZ = QS.match(/[?&]z=([\d.]+)/);
@@ -27,40 +27,50 @@ function frame(now) {
     imin = Math.min(imin, ci); imax = Math.max(imax, ci); jmin = Math.min(jmin, cj); jmax = Math.max(jmax, cj);
   }
   imin = Math.floor(imin) - 1; imax = Math.ceil(imax) + 1; jmin = Math.floor(jmin) - 1; jmax = Math.ceil(jmax) + 1;
+  /* the part of the world whose ground is on screen: what moves is only simulated around this */
+  var mid = cellAt(W / 2, H / 2), span = Math.ceil((W / S / TW + H / S / TH) / 2) + 6, view = { imin: mid[0] - span, imax: mid[0] + span, jmin: mid[1] - span, jmax: mid[1] + span };
   /* sprite detail follows the zoom, held down so the cells in view always fit in the atlas */
   var need = dpr * S, zq = need < 0.6 ? 0.5 : need < 0.9 ? 0.75 : need < 1.25 ? 1 : need < 1.75 ? 1.5 : 2;
-  var vis = (imax - imin + 1) * (jmax - jmin + 1) * 0.6 * 1.4, memq = Math.sqrt(0.55 * CAP_PX / (vis * avgArea));
+  var vis = (imax - imin + 1) * (jmax - jmin + 1) * 0.6 * 1.4, memq = Math.sqrt(0.5 * CAP_PX / (vis * avgArea));
   var qcap = CFG.quality === 'low' ? 0.75 : CFG.quality === 'medium' ? 1 : 2;
   SQ = Math.min(zq, qcap); while (SQ > 0.5 && SQ > memq) SQ = SQ <= 0.75 ? 0.5 : SQ <= 1 ? 0.75 : SQ <= 1.5 ? 1 : 1.5;
   spriteBudget = SHOT ? 1e9 : (frameNo < 90 || holes > 30 ? 16 : 9); holes = 0;
   var t = SHOT ? SHOTT : now / 1000;
+  if (SHOT && !warmed) { warmed = true; for (var w = 0; w < 240; w++) { updateTraffic(view, 0.1, t - 24 + w * 0.1); updateShips(view, 0.1); } }
+  updateTraffic(view, dt / 1000, t); updateShips(view, dt / 1000);
   instN = 0;
+  var items = [], cells = [];
+  /* first pass: all the ground, so nothing that stands or moves can ever be painted over by a road or a pavement */
   for (var s = imin + jmin; s <= imax + jmax; s++) {
     var i0 = Math.max(imin, s - jmax), i1 = Math.min(imax, s - jmin);
     for (var i = i0; i <= i1; i++) {
       var j = s - i, px = (i - j) * TW / 2, py = (i + j) * TH / 2;
-      if (px < vx0 - TW * 1.5 || px > vx1 + TW * 1.5 || py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
+      if (px < vx0 - TW * 2.5 || px > vx1 + TW * 2.5 || py < vy0 - TH * 2 || py > vy1 + maxH + TH) continue;
       var sp = sprite(i, j);
-      if (!sp) {                                       // not built yet: a flat tile of the ground colour holds the place, so there are never holes
+      if (!sp) {                                       // not built yet: a flat tile of the ground colour holds the place
+        if (py > vy1 + TH) continue;
         holes++; var gi = cellInfo(i, j), gk = GROUND[gi.g] ? gi.g : 'pave';
         var gs = actorSprite('gnd|' + gk, 66, 36, 33, 2, function (g) { g.fillStyle = GROUND[gk]; g.beginPath(); g.moveTo(33, 1.5); g.lineTo(65.5, 17); g.lineTo(33, 34.5); g.lineTo(0.5, 17); g.closePath(); g.fill(); });
         emitActor(gs, px, py, 1); continue;
       }
-      var info = sp.info, sy0 = py - sp.oy, top = sp.ov ? Math.min(sy0, py - sp.ov.oy) : sy0;
-      if (top > vy1 || sy0 + sp.h < vy0) continue;      // nothing of this cell (sprite or metro overlay) reaches the screen
-      emit(sp.e, px - sp.ox, sy0, sp.w, sp.h, 1);
-      if (info.g === 'water') emitShips(i, j, px, py, t);                       // ships first, so a bridge deck laid over them hides what is beneath it
-      if (sp.ov && info.bridge) emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1);
-      if (info.road) { emitParked(i, j, info, px, py); if (S > 0.55) emitCars(i, j, info, px, py, t); emitPeds(i, j, info, px, py, t); if (info.sig) emitSignals(i, j, info, px, py, t); }
-      else if (info.g !== 'water') emitPeds(i, j, info, px, py, t);
-      if (sp.ov && !info.bridge) { emit(sp.ov.e, px - sp.ov.ox, py - sp.ov.oy, sp.ov.w, sp.ov.h, 1); emitTrains(i, j, info, px, py, t); }
-      if (info.hw) emitHwCars(i, j, info, px, py, t);
-      if (info.rp) emitRampCars(i, j, info, px, py, t);
+      if (py - TH < vy1 && py + TH * 2 > vy0) { emitActor(sp.g, px, py, 1); cells.push(i, j, sp.info); }
+      if (sp.o && py - sp.o.ay < vy1 && py - sp.o.ay + sp.o.h > vy0) items.push([i + j + 0.5, sp.o, px, py]);
+      if (sp.el && py - sp.el.ay < vy1 && py - sp.el.ay + sp.el.h > vy0) items.push([i + j + 0.96 + sp.z / 200, sp.el, px, py]);
     }
   }
+  /* second pass: everything else, back to front */
+  for (var c = 0; c < cells.length; c += 3) {
+    var info = cells[c + 2];
+    if (info.node) emitSignals(items, cells[c], cells[c + 1], info, t);
+    if (info.g !== 'water') emitPeds(items, cells[c], cells[c + 1], info, t);
+  }
+  emitCars(view, items); emitTrains(view, t, items); emitShips(view, items); emitPlanes(view, items, t);
+  items.sort(function (p, q) { return p[0] - q[0]; });
+  for (var k = 0; k < items.length; k++) { var it = items[k]; emitActor(it[1], it[2], it[3], it[4] === undefined ? 1 : it[4]); }
   if (!SHOT && !holes) prefetch(imin, imax, jmin, jmax);
   drawFrame();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);          // overlay: birds and the build cursor
+  if (NET.size > 30000) { netFlush(); juncCache.clear(); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);          // overlay: birds, balloons and the build cursor
   ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (W / 2 + camX * S), dpr * (H / 2 + camY * S));
   if (!birdsReady) { initBirds(vx0, vy0, vx1, vy1); birdsReady = true; }
   if (CFG.birds) drawBirds(t, dt, vx0, vy0, vx1, vy1);

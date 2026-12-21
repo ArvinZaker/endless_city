@@ -12,39 +12,27 @@ This file is the story of how it was made and why it looks the way it does. If y
 
 ## The scale
 
-One cell is about 15 metres. A block is 10 cells: an 8 by 8 interior with a two-cell avenue running along each side. Everything is measured against that, which is why the road types below have the widths they do:
-
-| Kind | Width | What you see |
-|---|---|---|
-| Alley | about 4 m | A thin strip of asphalt between buildings. No kerb, no markings. |
-| Street | one cell, about 15 m | A 9 m roadway, light-coloured pavements, parked cars on both sides, a dashed centre line. |
-| Avenue | two cells, about 30 m | Two lanes each way, pavements, a bus lane (red) or bike lane (green) on some. |
-| Boulevard | four cells, about 60 m | An avenue with a planted median, plus a tree-lined promenade with benches taken from the blocks on either side. |
-| Highway | two cells, plus a verge | Two carriageways split by a concrete barrier; see below. |
-
-Pavements are pale on purpose. At night, in a warm palette, a dark pavement just reads as more road.
+One cell is about 15 metres. The street grid sits inside a much larger grid of highways, 112 cells (about 1.7 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Narrow alleys cut many blocks into smaller lots.
 
 ## How it is drawn
 
-Everything on screen is a sprite. Each cell is drawn once with the 2D canvas (the walls, the windows, the little rooftop pools) and copied into one big texture atlas on the GPU. After that, a frame is a single instanced draw call in painter order: back to front, a diagonal at a time. Cars, ships, trains and pedestrians are small sprites emitted into the same list, in the cell that holds their front end, so a tower in front of a car hides it properly.
+Everything on screen is a sprite. Each cell is drawn once with the 2D canvas and copied into a texture atlas on the GPU, and a frame is a single instanced draw call. The frame has two passes. All the ground goes down first, so a pavement or riverwalk can never be painted over a car. Then everything that stands or moves (towers, decks, cars, ships, trains, planes, people) is sorted back to front and drawn.
 
-This replaced an earlier version that kept one canvas per cell. That one flickered when you moved, because cells were rebuilt on the main thread while you were looking at them. With the atlas there is nothing to rebuild on screen: if a sprite is not ready yet a flat tile of the right ground colour holds its place, and it is swapped in a frame or two later. When the atlas fills up, the oldest layer is wiped and its cells quietly rebuild when they are needed again.
+## The land
 
-Zooming never redraws anything. Sprite detail follows the zoom level in steps and is capped so that what is in view always fits in memory.
+Terrain comes first, and the city fits around it.
 
-## Streets that end
-
-Some blocks hold a cul-de-sac: a short street off an avenue ending in a turning circle with a tree in the middle, and houses all round it. A street that runs into open water never stops at a bare kerb: where it ends at a crossing on the shore, the crossing turns into a seawalk with benches and planters, or a small beach. Cars on a cul-de-sac drive in along one lane, round the turning circle and out along the other.
-
-## Longer blocks
-
-Now and then an avenue dissolves between two blocks of ordinary land and the two become one block, 18 by 8 cells or 8 by 18, cut by its own one-cell streets. Only every second avenue can dissolve, so a block never merges twice. An avenue that carries a highway, a metro line, a boulevard or a subway never dissolves, and neither does one next to a highway or metro crossing. Where the cross avenue has dissolved on both sides, the crossing is plain avenue.
+- **Sea and rivers.** Main avenues cross rivers on bridges; other streets stop at the bank.
+- **Coast.** Each stretch of shore is a beach, a marina or a port. Beaches run as sand right into the water, with palms, umbrellas, towels, lifeguard towers and volleyball. Marinas have docks and yachts. Ports have stacked containers, cranes and warehouses.
+- **Mountains**, forested low down and snow on the peaks. They leave passes for highways and slope down to the sea.
+- **Great parks**: a lake with rowing boats, meadows, woods, paths, a castle, carousel, gazebo, fountain, ball field, playground, picnics and kites.
+- **Airports**: two runways, taxiways, an apron with jet bridges, terminal, tower, hangars and car park.
 
 ## The towers
 
 Plans are modules. A building is a plan (a footprint with heights per cell) plus a small kit of ornaments chosen at random for each cell, so two towers of the same style are rarely the same tower.
 
-Plans: block, art deco, H-shaped, setback with a mast (Empire State), deco crown and needle (Chrysler), bundled tubes (Willis), tapering shaft, slab with wings, cross, terraces, spiral, twin towers with a sky bridge, podium and tower, courtyard block, row houses (terraces with pitched roofs and chimneys), neoclassical hall, gothic cathedral.
+Plans: block, art deco, H-shaped, setback with a mast (Empire State), deco crown and needle (Chrysler), bundled tubes (Willis), tapering shaft, slab with wings, cross, terraces, spiral, twin towers with a sky bridge, podium and tower, courtyard block, row houses (terraces with pitched roofs and chimneys), neoclassical hall, gothic cathedral, gothic setback tower, octagonal tower, round tower, pyramid top, church, domed capitol, clock tower, market hall, sawtooth warehouse.
 
 Ornaments: crenellated parapets, corner turrets with spires, crow-stepped gables, buttresses, stone bands, awnings, balconies, fire escapes, bay windows, stoops. On the roof: water tanks, air-conditioning units, antennas with a red lamp, pools, roof gardens, pinnacles, pitched roofs.
 
@@ -52,46 +40,27 @@ The mood is meant to be old Gotham: lots of verticals, pinnacles and crowns, cop
 
 ## Highways
 
-A few avenues carry an expressway. Rules we settled on:
-
-- **Nothing underneath.** A highway does not sit on a street. Under a viaduct there is grass; a sunken highway has no ground at all.
-- **Raised or sunken.** Some are viaducts on piers. Others are cut-and-cover trenches like the expressways of American cities, with a retaining wall and a fence along the rim. A sunken run never crosses another highway.
-- **They end gracefully.** Every run needs at least three dry blocks, and its deck eases down to street level over about seven cells, so it simply becomes an avenue again. It never stops in mid-air.
-- **Buffers.** Beside a highway there is a service road, then a green verge, then low sheds, supermarkets and car parks. Nobody puts a tower next to a motorway.
-- **Interchanges are rare and spaced out.** A diamond (the simple kind, with an avenue) appears at most every third crossing. Each ramp is drawn the way a driver meets it: it climbs in the verge over about 3 cells, slides in beside the deck, runs along the outer lane as a parallel acceleration lane (the deck's edge barrier opens along it), and tapers away into that lane, about 12 cells in all. A ramp is a one-lane deck with low concrete parapets on both edges and pier bents with cross-heads under it, like the viaduct. Off-ramps are the same shape travelled the other way. Cars carry on along the lane. Traffic lights sit where the ramps meet the avenue. Where two highways cross there is a cloverleaf: a loop in each quarter and a direct ramp for right turns, one highway lifted above the other.
+- They are 112 cells apart, so there is never one on every block, and never two side by side.
+- Each runs in a green corridor with no buildings against it.
+- Some stretches of the super-grid are left out on purpose. Where four arms meet there is a **cloverleaf**, where three meet a **trumpet**, and where two meet the road just bends or runs on. Each interchange keeps a wide area of open green.
+- Halfway between interchanges, slip ramps join the highway to the city streets.
+- Ramps are part of the same road network as everything else: a car drives off one road, along the ramp, and merges into the next.
 
 ## The metro
 
-A raised line, a sky-train, on a few avenues.
-
-- Lines **never cross**. At most one line ends at another, which makes a three-way junction.
-- A line **always ends in a station**, with a buffer stop on the track. It only runs where the whole stretch is ordinary street, so it can never run off into a park or a lake.
-- It keeps off any stretch where a highway crosses.
-- Frontage along a metro avenue is kept low and there is a green verge, so you can see the viaduct and the trains.
-- Stations have a platform, glass walls, pillars and a canopy. Trains are pale with a row of lit windows.
-- Some avenues also have subway entrances on the pavement, a stair hood with a green lamp.
-
-## Bridges
-
-Bridges only cross large lakes (at least two blocks of open water), on every third avenue. They climb from each shore, stand high enough for ships to sail under, and come in five kinds: beam, truss, arch, cable-stayed and suspension, picked by the length of the span. Two bridges never cross each other.
-
-Ships are cut into one slice per cell and each slice is painted in its own cell's turn, which is what lets a deck hide the part of a hull that is beneath it.
+A raised line along one avenue in every highway square, and a crossing line in every other square. Lines never stop: they cross water and highways on their own viaduct, and where a great park, an airport or a high mountain is in the way they ramp down through a portal and carry on underground. A short stretch between two obstacles stays in the tunnel, so there are no stubs. Stations have platforms and canopies; trains have tapered cabs, lit windows and doors, and stop at every station.
 
 ## Traffic
 
-Cars on avenues drive on their own. Each one rolls at lane speed, brakes to the stop line of a signalled crossing if the light is not green when it gets there, waits, and moves off again, while the cars behind it queue up close. Nothing is simulated: a car's position is a pure function of time. We walk the last few stop lines it passed and delay it by each red it met. A car that has waited leaves exactly when the light turns green, so its past is forgotten after a stop and a short look back is exact. Every crossing has its own light phase, so the lights are not all alike. This is what lets the city run at any moment you jump to, with no state.
-
-Streets, alleys and ramps have their own quieter traffic. Cars on the ramps drive along the ramp and on into the outer lane of the highway.
-
-Pedestrians walk the pavements the same way. At a signalled crossing they wait at the kerb and cross with the green. Where there is no signal they just walk on.
+The road network is a set of lane paths, and every car is simulated on it. It keeps its distance from the car ahead, waits at a red light, turns at junctions and follows bends, enters a junction only when nothing inside crosses its way and there is room beyond, and takes turns where two lanes merge. Only cars near the view exist. If one has been stuck for too long it tries another turn, and as a last resort it is removed.
 
 The fleet follows real roads: mostly white, black, silver and grey, a few blue and red, yellow taxis (more of them downtown), plus SUVs, box trucks, buses and semis.
 
-**Traffic lights** only stand where four roads meet, one pole at each corner with a three-lamp head, taller on boulevards. A three-way, a bend or a dead end has none.
+**Traffic lights** stand where three or four roads meet.
 
-## Water
+## Boats, planes and people
 
-Where an avenue runs along a lake, it often stops being a road: it becomes a promenade (pale paving, tree planters, benches, flower beds, a rail), or a beach. The beaches have a promenade behind them, then sand with umbrellas, towels, loungers, lifeguard towers, palms and volleyball courts with a net and four players. Ports have stacked containers and cranes.
+Ferries, yachts, sailboats, jet skis and barges work the water; container ships, tankers and cruise ships keep to the sea. They turn away from land and from each other. Each airport runs a cycle of one landing and one take-off, and now and then a jet passes high over the city. People walk the pavements between crossings and wander plazas, parks and beaches.
 
 ## Settings
 
@@ -99,7 +68,7 @@ The button in the top bar opens them. They are remembered in the browser.
 
 - **Detail** and **sharpness** trade looks for speed on a weak GPU.
 - **Auto-scroll speed**.
-- Switches for traffic, traffic lights, pedestrians, ships, trains and birds.
+- Switches for traffic, traffic lights, pedestrians, ships, trains, planes and birds.
 - **Full screen.**
 - **Wallpaper mode** goes full screen, hides every control, and keeps the city drifting. Esc leaves it.
 
@@ -109,17 +78,23 @@ The button in the top bar opens them. They are remembered in the browser.
 
 ## The files
 
+Loaded in this order by `index.html`:
+
 - `js/core.js` shared state, random numbers, palettes, settings
-- `js/layout.js` what is where: blocks, themes, plans, roads, bridges, highways, interchanges, subway
-- `js/metro.js` the metro rules
+- `js/build.js` building plans, themes and what fills a lot
+- `js/layout.js` what is where: terrain, highways, reserves, streets, blocks
+- `js/net.js` the road network: lane paths, junctions, interchanges
+- `js/metro.js` metro lines and trains
 - `js/gl.js` the GPU: atlas and the one draw call
-- `js/sprites.js` how a cell is drawn, including the ornaments
-- `js/actors.js` cars, ships, trains, people, lights
+- `js/kit.js` windows, ornaments, courts and other drawing pieces
+- `js/sprites.js` how a cell is drawn
+- `js/actors.js` vehicle bodies, people, traffic lights, ships, planes, birds
+- `js/traffic.js` the car simulation
 - `js/editor.js` build mode
 - `js/main.js` the frame loop, camera, input, settings panel
 
 ## What is not done
 
-- Block size is 8 or 18 cells and only along one axis at a time; avenue spacing is still a fixed 10-cell grid, so a block is never 18 by 18 and the long blocks never touch a highway, metro or boulevard.
-- Cars follow the car ahead only when queuing at a light; there is no overtaking, no turning and no accidents.
-- Birds are drawn on a flat overlay (a few small flapping silhouettes), not as models. three.js is in the repo for offline renders of 3D models into pictures; this city draws its own sprites with WebGL2, so it does not use it at runtime.
+- Cars do not change lanes or overtake, and there are no accidents.
+- The metro does not branch, and pedestrians do not cross the road.
+- Birds and balloons are drawn on a flat overlay.

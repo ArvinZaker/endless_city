@@ -2,7 +2,7 @@
 /* Shared state, randomness, palettes and the camera. Loaded first; every other file reads these globals. */
 var cv = document.getElementById('c'), ov = document.getElementById('o'), ctx = ov.getContext('2d');
 /* ----- settings, kept in this browser ----- */
-var CFG = { quality: 'auto', pixel: 'auto', traffic: true, peds: true, ships: true, trains: true, birds: true, lights: true, drift: 1, wall: false };
+var CFG = { quality: 'auto', pixel: 'auto', traffic: true, peds: true, ships: true, trains: true, planes: true, birds: true, lights: true, drift: 1, wall: false };
 try { var _c = JSON.parse(localStorage.getItem('endlessCity.cfg') || '{}'); for (var _k in _c) if (_k in CFG && _k !== 'wall') CFG[_k] = _c[_k]; } catch (e) {}
 function saveCfg() { try { localStorage.setItem('endlessCity.cfg', JSON.stringify(CFG)); } catch (e) {} }
 var dpr = Math.min(window.devicePixelRatio || 1, CFG.pixel === '1' ? 1 : 2), W = 0, H = 0, SQ = dpr > 1 ? 2 : 1.5;   // SQ: sprite resolution
@@ -59,4 +59,4 @@ var GROUND = { road: '#1c120c', minor: '#190f0a', pave: '#3d291b', plaza: '#5e40
 var TW = 64, TH = 32, FH = 9, Z = 1, S = 1, camX = 0, camY = 0;
 var cache = new Map(), infoCache = new Map(), spriteBudget = 0, avgArea = 14000;
 function ck(i, j) { return (i + 1048576) * 2097152 + (j + 1048576); }   // numeric key: no string building per cell per frame
-function flush() { cache.clear(); actorCache.clear(); ovCache.clear(); atlasReset(); infoCache.clear(); if (typeof shipCache !== 'undefined') shipCache.clear(); }
+function flush() { cache.clear(); actorCache.clear(); atlasReset(); infoCache.clear(); if (typeof worldFlush === 'function') { worldFlush(); juncCache.clear(); muCache.clear(); } }
