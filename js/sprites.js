@@ -172,14 +172,15 @@ function drawCityRoad(g, Pt, info, i, j, rng) {
 /* flat stretches of highway and ramp: all the shoulders first, then all the asphalt, then paint, so roads that meet run into each other */
 function drawFlatRibbons(g, Pt, list, i, j) {
   function quadOf(p, extra) {
+    if (p.cls === 'bulb') { var o = []; for (var q = 0; q < 20; q++) { var th = q / 20 * 6.2832, r = p.w / 2 + extra; o.push(Pt(p.a[0] + Math.cos(th) * r - i, p.a[1] + Math.sin(th) * r - j, 0)); } return o; }
     var a = p.a, b = p.b, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * (p.w / 2 + extra), ny = dx / l * (p.w / 2 + extra), ex = dx / l * 0.05, ey = dy / l * 0.05;
     return [Pt(a[0] - ex + nx - i, a[1] - ey + ny - j, 0), Pt(b[0] + ex + nx - i, b[1] + ey + ny - j, 0), Pt(b[0] + ex - nx - i, b[1] + ey - ny - j, 0), Pt(a[0] - ex - nx - i, a[1] - ey - ny - j, 0)];
   }
-  list.forEach(function (p) { poly(g, quadOf(p, p.w < 1 ? 0.08 : 0.13), p.cls === 'city' ? GROUND.walk : '#b89674', true); });
+  list.forEach(function (p) { poly(g, quadOf(p, p.w < 1 ? 0.08 : 0.13), p.cls === 'city' || p.cls === 'bulb' ? GROUND.walk : '#b89674', true); });
   list.forEach(function (p) { poly(g, quadOf(p, 0.02), ASPH, true); });
   g.lineWidth = 0.9;
   list.forEach(function (p) {
-    if (p.cls === 'ramp' || p.n % 4 > 1) return;
+    if (p.cls === 'ramp' || p.cls === 'bulb' || p.n % 4 > 1) return;
     g.strokeStyle = p.cls === 'city' ? YEL : MARK; var a = Pt(p.a[0] - i, p.a[1] - j, 0), b = Pt(p.b[0] - i, p.b[1] - j, 0); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
   });
 }
@@ -246,6 +247,44 @@ function covered(list, p, x, y, z) {
   }
   return false;
 }
+/* is there straight highway deck at t along the line c? H: the line runs along i */
+function hwStraight(H, c, t) {
+  var line = (c - (H ? HOY : HOX)) / HS, at = Math.round((t - (H ? HOX : HOY)) / HS), u = t - (H ? hx(at) : hy(at));
+  if (Math.abs(u) > ZR) { var seg = Math.floor((t - (H ? HOX : HOY)) / HS); return H ? hwH(seg, line) : hwV(line, seg); }
+  var k = H ? at : line, l = H ? line : at, arms = hwArms(k, l), kind = hwKind(k, l);
+  if (!arms[H ? (u > 0 ? 0 : 2) : (u > 0 ? 1 : 3)]) return false;
+  return kind === 'clover' || kind === 'pass' || (kind === 'trumpet' && arms[H ? 0 : 1] && arms[H ? 2 : 3]) || Math.abs(u) > 18;
+}
+/* the whole water crossing that holds cell t of a straight road, as [from, to], or null */
+function crossing(H, c, t, city) {
+  return memo(WC.br, (H ? 'h' : 'v') + (city ? 'c' : 'w') + c + ',' + t, function () {
+    function wet(u) { var x = H ? u : c, y = H ? c : u; return (isWater(x, y) || isWater(H ? x : x - 1, H ? y - 1 : y)) && (city || hwStraight(H, c, u + 0.5)); }
+    if (!wet(t)) return false;
+    var a = t, b = t + 1;
+    while (a > t - 300 && wet(a - 1)) a--;
+    while (b < t + 300 && wet(b)) b++;
+    return b - a >= 5 ? [a, b] : false;
+  });
+}
+function drawArch(g, Pt, p, q, ax, ay, bx, by, i, j) {
+  var city = p.over === 3;
+  if (!city && !(p.cls === 'hw' && p.wet && p.z > 12)) return;
+  var dx = p.b[0] - p.a[0], dy = p.b[1] - p.a[1], H = Math.abs(dx) > Math.abs(dy);
+  if (Math.abs(H ? dy : dx) > 0.02) return;                       // bends and ramps carry no arch
+  var cross = H ? p.a[1] : p.a[0], c = city ? Math.round(cross) : hwLine(H, cross);
+  if (c === null) return;
+  var edge = (H ? ay + j : ax + i) - c;
+  if (Math.abs(edge) < (city ? 0.5 : 1)) return;                   // only the outer sides of the whole road
+  var run = crossing(H, c, Math.floor(H ? (p.a[0] + p.b[0]) / 2 : (p.a[1] + p.b[1]) / 2), city);
+  if (!run) return;
+  var len = run[1] - run[0], w = len / Math.max(1, Math.round(len / 15)), top = Math.min(34, w * 2.6);
+  function h(t) { t = clamp(t - run[0], 0, len); var u = t >= len ? 1 : mod(t, w) / w, v = 2 * u - 1; return (1 - v * v) * top; }
+  var h0 = h(H ? p.a[0] : p.a[1]), h1 = h(H ? p.b[0] : p.b[1]);
+  if (h0 < 0.5 && h1 < 0.5) return;
+  seg3(g, Pt, [ax, ay, q.za + h0], [bx, by, q.zb + h1], '#ffcf8a', 2);
+  if (p.n % 2 === 0) seg3(g, Pt, [ax, ay, q.za], [ax, ay, q.za + h0], 'rgba(255,205,140,.65)', 0.8);
+}
+function hwLine(H, cross) { var k = Math.round((cross - (H ? HOY : HOX)) / HS), c = H ? hy(k) : hx(k); return Math.abs(cross - c) < 2 ? c : null; }
 function drawRaised(g, ox, oy, Pt, list, i, j) {
   var near = [], di, dj;
   for (di = -1; di <= 1; di++) for (dj = -1; dj <= 1; dj++) { var r = ribbonsAt(i + di, j + dj); near.push.apply(near, r.e); near.push.apply(near, r.g); }
@@ -273,14 +312,11 @@ function drawRaised(g, ox, oy, Pt, list, i, j) {
     if (p.cls !== 'ramp' && p.n % 4 < 2) seg3(g, Pt, [q.A[0], q.A[1], q.za], [q.B[0], q.B[1], q.zb], p.cls === 'city' ? YEL : MARK, 0.9);
     [-1, 1].forEach(function (s) {
       var ax = q.A[0] + q.nx * s, ay = q.A[1] + q.ny * s, bx = q.B[0] + q.nx * s, by = q.B[1] + q.ny * s;
+      drawArch(g, Pt, p, q, ax, ay, bx, by, i, j);
       if (covered(near, p, (ax + bx) / 2 + i, (ay + by) / 2 + j, p.z)) return;
       var ph = p.z > 1.5 || p.wet ? 4 : 0; if (!ph) return;
       poly(g, [Pt(ax, ay, q.za), Pt(bx, by, q.zb), Pt(bx, by, q.zb + ph), Pt(ax, ay, q.za + ph)], (q.nx + q.ny) * s > 0 ? '#9a7656' : '#6a4a32', true);
       seg3(g, Pt, [ax, ay, q.za + ph], [bx, by, q.zb + ph], 'rgba(255,218,165,.8)', 1.1);
-      if (p.over === 3 || p.wet && p.cls === 'hw' && p.z > 12) {  // an arch and its hangers across the water
-        var arch = function (n) { var u = (mod(n, 28) + 0.5) / 28, v = (u - 0.5) / 0.46; return Math.max(0, 1 - v * v) * 34; }, h0 = arch(p.n), h1 = arch(p.n + 1);
-        if (h0 > 1 || h1 > 1) { seg3(g, Pt, [ax, ay, q.za + h0], [bx, by, q.zb + h1], '#ffcf8a', 2); if (p.n % 2 === 0) seg3(g, Pt, [ax, ay, q.za], [ax, ay, q.za + h0], 'rgba(255,205,140,.65)', 0.8); }
-      }
     });
     if (p.n % 9 === 0 && p.z > 6 && p.cls !== 'ramp') { var lp = Pt(q.A[0] + q.nx, q.A[1] + q.ny, q.za + 12); seg3(g, Pt, [q.A[0] + q.nx, q.A[1] + q.ny, q.za], [q.A[0] + q.nx, q.A[1] + q.ny, q.za + 12], '#5a3a24', 1); glow(g, lp[0], lp[1], 7, '255,195,110', 0.75); }
   });
@@ -294,7 +330,6 @@ function mountColumn(g, ox, oy, Pt, i, j, rng) {
   if (h >= 17) { box(g, ox, oy, 0, 1, 0, 1, hp, hp + 3, colorSet('#efe6da'), NS); if (u < 0.45) cone(g, ox, oy, [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], [0.4 + rng() * 0.2, 0.4 + rng() * 0.2], hp + 3, hp + FH * 2.4, colorSet('#f4ede4')); }
   else if (h >= 10) { if (u < 0.35) cone(g, ox, oy, [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]], [0.3 + rng() * 0.4, 0.3 + rng() * 0.4], hp, hp + FH * (1 + rng() * 2), rock); else if (u < 0.55 && !besideTrack(i, j)) pine(g, ox, oy, 0.5, 0.5, 0.7, hp); }
   else if (!besideTrack(i, j)) { if (u < 0.6) pine(g, ox, oy, 0.25 + rng() * 0.3, 0.25 + rng() * 0.3, 0.8, hp); if (u < 0.3) pine(g, ox, oy, 0.72, 0.68, 0.7, hp); }
-  if (u > 0.9985 && h > 8) { prism(g, ox, oy, ngon(0.5, 0.5, 0.4, 10, 0), hp, hp + FH * 1.4, WHITE, { win: 'win', litp: 0.8, rng: rng }); drawCrown(g, ox, oy, Pt, { top: 'dome', tc: 4 }, hp + FH * 1.4); }
 }
 function drawStanding(g, ox, oy, Pt, info, i, j, rng) {
   if (info.g === 'mount') { mountColumn(g, ox, oy, Pt, i, j, rng); return; }

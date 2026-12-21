@@ -12,7 +12,7 @@ This file is the story of how it was made and why it looks the way it does. If y
 
 ## The scale
 
-One cell is about 15 metres. The street grid sits inside a much larger grid of highways, spaced 224 cells (about 3.4 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Every street leads somewhere: dead ends and pieces cut off from the rest are removed.
+One cell is about 15 metres. The street grid sits inside a much larger grid of highways, spaced 224 cells (about 3.4 km) apart. Seven north to south streets and nine east to west streets fill each highway square, a little unevenly, so blocks are not all the same size. Every street is two cells wide; the main avenues carry a second lane each way. Every street leads somewhere: dead ends and pieces cut off from the rest are removed. The one exception is deliberate: suburb cul-de-sacs, short lanes ending in a turning circle. A building that no street can be walked to from is not built.
 
 ## How it is drawn
 
@@ -23,14 +23,14 @@ Everything on screen is a sprite. Each cell is drawn once with the 2D canvas and
 Terrain comes first, and the city fits around it.
 
 - **Sea and rivers.** Main avenues cross rivers on bridges; other streets stop at the bank.
-- **Coast.** Each stretch of shore is a beach, a marina or a port. Beaches run as sand right into the water, with palms, umbrellas, towels, lifeguard towers and volleyball. Marinas have docks and yachts. Ports have stacked containers, cranes and warehouses.
+- **Coast.** Each stretch of shore is a beach, a marina or a port. Beaches run as sand right into the water, with palms, umbrellas, towels, lifeguard towers and volleyball. Marinas have docks and yachts. Ports have stacked containers, cranes, warehouses and cargo ships moored alongside.
 - **Mountains**, forested low down and snow on the peaks. They leave passes for highways and slope down to the sea.
 - **Great parks**: a lake with rowing boats, meadows, woods, paths, a castle, carousel, gazebo, fountain, ball field, playground, picnics and kites.
 - **Airports**: two runways, taxiways, an apron with jet bridges, terminal, tower, hangars and car park.
 
 ## Districts
 
-About four tenths of the land is suburb, a third mid-rise, a fifth downtown and a twentieth industry. Downtown is dense towers, ringed by mid-rise streets and then suburbs. In the suburbs the side streets wind between their crossings, gabled houses turn to face them, and gardens, trees, pools and sheds fill in behind, with a corner church or a row of shops here and there. Industry (sheds, tank farms, silos, container yards, chimneys, cooling towers, substations) sits only out of town along the freight line, never against downtown.
+About four tenths of the land is suburb, a third mid-rise, a fifth downtown and a twentieth industry. Downtown is dense towers, ringed by mid-rise streets and then suburbs. Suburbs and industry each follow only the broad shape of the city, so they form large connected districts. In the suburbs the side streets wind between their crossings, cul-de-sacs branch off them, gabled houses turn to face them, and gardens, trees, pools and sheds fill in behind, with a corner church or a row of shops here and there. Industry (sheds, tank farms, silos, container yards, chimneys, cooling towers, substations) sits only out of town along the freight line, never against downtown.
 
 ## The towers
 
@@ -48,7 +48,7 @@ The mood is meant to be old Gotham: lots of verticals, pinnacles and crowns, cop
 - Each runs in a green corridor with no buildings against it.
 - Some stretches of the super-grid are left out on purpose. Where four arms meet there is a **cloverleaf**, where three meet a **trumpet**, and where two meet the road just bends or runs on. Each interchange keeps a wide area of open green.
 - Halfway between interchanges there is a plain exit: four slip ramps meet the one cross street, which bridges over the highway. No ramp crosses another road on the way.
-- Where a highway or ramp crosses water it rises onto a bridge with stone piers and arches.
+- Where a highway or ramp crosses water it rises onto a bridge with stone piers. Arches are fitted to the whole straight crossing, so each one springs from the deck and comes back down to it.
 - Ramps are part of the same road network as everything else: a car drives off one road, along the ramp, and merges into the next.
 
 ## The metro

@@ -288,9 +288,21 @@ function ribSet(id, make) {
 function edgeRibs(axis, n, m) {
   return ribSet('e' + axis + n + ',' + m, function () {
     var d = axis === 'h' ? 0 : 1, e = axis === 'h' ? edgeH(n, m) : edgeV(n, m), A = nodeXY(n, m), t = nbr(n, m, d), B = nodeXY(t[0], t[1]), D = DIR[d];
-    var span = Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]), xy = line([A[0] + D[0], A[1] + D[1]], [B[0] - D[0], B[1] - D[1]], 0.5);
+    var span = Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]);
+    var wetA = e === 3 && riverAt(A[0], A[1]) ? 0 : 1, wetB = e === 3 && riverAt(B[0], B[1]) ? 0 : 1;   // the deck runs on over a junction in the water
+    var xy = line([A[0] + D[0] * wetA, A[1] + D[1] * wetA], [B[0] - D[0] * wetB, B[1] - D[1] * wetB], 0.5);
     var pts = bendPoints(axis, n, m, xy).map(function (p) { var u = Math.abs(p[0] - A[0]) * Math.abs(D[0]) + Math.abs(p[1] - A[1]) * Math.abs(D[1]); return [p[0], p[1], e === 2 ? overZ(u, span) : e === 3 ? bridgeZ(p[0], p[1]) : 0]; });
     return [{ pts: pts, w: edgeArt(n, m, d) ? 1.86 : curveOf(axis, n, m) ? 0.92 : 1.3, cls: 'city', over: e }];
+  });
+}
+function culRibs(n, m) {
+  return ribSet('d' + n + ',' + m, function () {
+    var r = [];
+    culsOf(n, m).forEach(function (c) {
+      r.push({ pts: c.stem.map(function (p) { return [p[0], p[1], 0]; }), w: 0.92, cls: 'city' });
+      r.push({ pts: [[c.end[0], c.end[1], 0], [c.end[0], c.end[1], 0]], w: 2.2, cls: 'bulb' });
+    });
+    return r;
   });
 }
 function segRibs(o, k, l) {
@@ -314,6 +326,9 @@ function ribbonsAt(i, j) {
   if (Math.abs(x - hx(k)) < 11) take(segRibs('v', k, lf));
   if (Math.abs(y - hy(l)) < 11) take(segRibs('h', kf, l));
   var rc = roadCell(i, j);
+  if (rc.node && isWater(i, j)) { if (rc.node.arms[0] === 3) take(edgeRibs('h', rc.node.n, rc.node.m)); if (rc.node.arms[2] === 3) take(edgeRibs('h', rc.node.n - 1, rc.node.m)); }
+  var bn = xIdx(i), bm = yIdx(j);
+  [[bn, bm], [bn - 1, bm], [bn, bm - 1], [bn - 1, bm - 1]].forEach(function (b) { if (culsOf(b[0], b[1]).length) take(culRibs(b[0], b[1])); });
   curvesNear(i, j).forEach(function (q) { take(edgeRibs(q[0], q[1], q[2])); });
   if (rc.v > 1 || rc.v === 1 && isWater(i, j)) take(edgeRibs('v', rc.lineX, yIdx(j)));
   if (rc.h > 1 || rc.h === 1 && isWater(i, j)) take(edgeRibs('h', xIdx(i), rc.lineY));

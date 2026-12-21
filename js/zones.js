@@ -34,12 +34,12 @@ function fillWorks(grid, W, H, rng) {
 
 var HOUSEW = ['#e8d8b8', '#c8785a', '#8fb0b8', '#d9b36a', '#a8b890'].map(colorSet), HOUSER = ['#8a3a24', '#3a4a58', '#4a6a4a', '#6a4a3a', '#a85a30'].map(colorSet);
 function drawHouse(g, ox, oy, Pt, h, rng) {                   // a gabled house turned to any angle
-  var cx = 0.5 + h.dx, cy = 0.5 + h.dy, L = 0.36, W = 0.23, ux = Math.cos(h.ang), uy = Math.sin(h.ang), hh = h.h * FH * 1.15, rr = FH * 1.2, wall = HOUSEW[h.wall], roof = HOUSER[h.roof];
+  var cx = 0.5 + h.dx * 0.4, cy = 0.5 + h.dy * 0.4, L = 0.31, W = 0.2, ux = Math.cos(h.ang), uy = Math.sin(h.ang), hh = h.h * FH * 1.15, rr = FH * 1.2, wall = HOUSEW[h.wall], roof = HOUSER[h.roof];
   function at(a, b, z) { return Pt(cx + ux * a - uy * b, cy + uy * a + ux * b, z); }
   function face(x, y) { return x + y > 0; }                  // turned towards the viewer
   function shade(x, y, c) { return Math.abs(y) > Math.abs(x) ? c.left : c.right; }
   var sides = [[L, -W, L, W, ux, uy], [L, W, -L, W, -uy, ux], [-L, W, -L, -W, -ux, -uy], [-L, -W, L, -W, uy, -ux]];
-  if (h.garage) { var gx = cx - ux * (L + 0.12), gy = cy - uy * (L + 0.12); box(g, ox, oy, gx - 0.11, gx + 0.11, gy - 0.11, gy + 0.11, 0, FH * 0.8, wall); }
+  if (h.garage) { var gx = cx - ux * (L + 0.07), gy = cy - uy * (L + 0.07); box(g, ox, oy, gx - 0.08, gx + 0.08, gy - 0.08, gy + 0.08, 0, FH * 0.8, wall); }
   sides.forEach(function (f) {
     if (!face(f[4], f[5])) return;
     poly(g, [at(f[0], f[1], 0), at(f[2], f[3], 0), at(f[2], f[3], hh), at(f[0], f[1], hh)], shade(f[4], f[5], wall), true);

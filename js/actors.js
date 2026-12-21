@@ -160,10 +160,47 @@ function shipsInView(view, t) {
     }
   return out;
 }
+/* cargo ships lying alongside the port quays: at most one berth in every other square of 14 cells */
+var BERTH = 14;
+function berth(a, b) {
+  return memo(WC.sl, 'b' + a + ',' + b, function () {
+    if (mod(a, 2) || mod(b, 2)) return false;                  // every other square, so no two moored ships can touch
+    function free(x, y) { return isSea(Math.floor(x), Math.floor(y)) && navigable(x, y); }
+    function quay(x, y) { var i = Math.floor(x), j = Math.floor(y); if (isWater(i, j)) return false; var cb = coastBand(i, j); return !!cb && cb.kind === 'port'; }
+    for (var n = 0; n < BERTH * BERTH; n++) {
+      var x = a * BERTH + mod(n * 5, BERTH) + 0.5, y = b * BERTH + Math.floor(n / BERTH) + 0.5;
+      if (!free(x, y)) continue;
+      for (var dir = 0; dir < 2; dir++) {
+        var ux = dir ? 0 : 1, uy = dir ? 1 : 0, clear = true, u;
+        for (u = -3; u <= 3; u++) if (!free(x + ux * u, y + uy * u)) { clear = false; break; }
+        if (!clear) continue;
+        for (var side = -1; side <= 1; side += 2) {
+          var along = 0;
+          for (u = -3; u <= 3; u++) if (quay(x + ux * u - uy * side, y + uy * u + ux * side) || quay(x + ux * u - uy * side * 2, y + uy * u + ux * side * 2)) along++;
+          if (along >= 5 && !onLane(x, y)) { var id = Math.floor(hash(a, b, 335) * 9973); return { k: id % 3 ? 'box' : 'tanker', x: x, y: y, a: dir * Math.PI / 2 + (id % 2 ? Math.PI : 0), col: id % 5, n: id, moored: true }; }
+        }
+      }
+    }
+    return false;
+  });
+}
+function onLane(x, y) {                                    // would a ship moored here be in the way of a shipping lane?
+  if (Math.abs(mod(x - riverMid(Math.floor(x / RS), y) + RS / 2, RS) - RS / 2) < 10) return true;
+  for (var m = Math.floor((x - 24) / SEA.s); m <= Math.floor((x + 8) / SEA.s); m++)
+    for (var n = Math.floor((y - 12) / SEA.t); n <= Math.floor((y + 12) / SEA.t); n++)
+      if (Math.abs(x - m * SEA.s - 8) < SEA.off + 5 && seaLoops(m, n).some(function (r) { return y > r[0] - 10 && y < r[1] + 10; })) return true;
+  return false;
+}
+function mooredInView(view) {
+  var out = [];
+  for (var a = Math.floor((view.imin - 8) / BERTH); a <= Math.floor((view.imax + 8) / BERTH); a++)
+    for (var b = Math.floor((view.jmin - 8) / BERTH); b <= Math.floor((view.jmax + 8) / BERTH); b++) { var s = berth(a, b); if (s) out.push(s); }
+  return out;
+}
 function onBridge(x, y) { return !!cellInfo(Math.floor(x), Math.floor(y)).wroad; }
 var HULL = ['#c8432a', '#2e8fb0', '#e0a030', '#3a8a5a', '#a04a8a'].map(colorSet);
-function shipSprite(name, h, col, part, parts) {
-  return actorSprite('ship|' + name + h + '|' + col + '|' + part, 220, 180, 110, 110, function (g) {
+function shipSprite(name, h, col, part, parts, still) {
+  return actorSprite('ship|' + name + h + '|' + col + '|' + part + (still ? 'm' : ''), 220, 180, 110, 110, function (g) {
     var K = SHIPK[name], an = h / 32 * 6.2832, cs = Math.cos(an), sn = Math.sin(an), L = K.len / 2, a = -L + part * K.len / parts, b = a + K.len / parts, k;
     var wd = { box: 0.55, tanker: 0.55, cruise: 0.5, ferry: 0.42, yacht: 0.26, sail: 0.18, jet: 0.08, barge: 0.4 }[name];
     function rot(p) { return [p[0] * cs - p[1] * sn, p[0] * sn + p[1] * cs]; }
@@ -173,7 +210,7 @@ function shipSprite(name, h, col, part, parts) {
       for (var q = 0; q < pts.length; q++) { var p = pts[q], nx = pts[(q + 1) % pts.length]; if (p[0] >= a && p[0] <= b) cut.push(p); [a, b].sort(function (x, y) { return nx[0] > p[0] ? x - y : y - x; }).forEach(function (e) { if ((p[0] - e) * (nx[0] - e) < 0) cut.push([e, p[1] + (nx[1] - p[1]) * (e - p[0]) / (nx[0] - p[0])]); }); }
       if (cut.length > 2) prism(g, 110, 110, cut.map(rot), y0, y1, c, { topCol: top });
     }
-    if (part === 0) { g.globalAlpha = 0.45; for (k = 1; k <= 3; k++) turned(g, 110, 110, cs, sn, -L - k * K.len * 0.22, -L - (k - 1) * K.len * 0.22, -wd * (0.3 + k * 0.28), -wd * (0.2 + k * 0.28), 0, 0.3, LIT_W); for (k = 1; k <= 3; k++) turned(g, 110, 110, cs, sn, -L - k * K.len * 0.22, -L - (k - 1) * K.len * 0.22, wd * (0.2 + k * 0.28), wd * (0.3 + k * 0.28), 0, 0.3, LIT_W); g.globalAlpha = 1; }
+    if (part === 0 && !still) { g.globalAlpha = 0.45; for (k = 1; k <= 3; k++) turned(g, 110, 110, cs, sn, -L - k * K.len * 0.22, -L - (k - 1) * K.len * 0.22, -wd * (0.3 + k * 0.28), -wd * (0.2 + k * 0.28), 0, 0.3, LIT_W); for (k = 1; k <= 3; k++) turned(g, 110, 110, cs, sn, -L - k * K.len * 0.22, -L - (k - 1) * K.len * 0.22, wd * (0.2 + k * 0.28), wd * (0.3 + k * 0.28), 0, 0.3, LIT_W); g.globalAlpha = 1; }
     var back = cs + sn > 0;                                     // draw from the far end of the hull to the near one
     function order(list) { if (!back) list.reverse(); list.forEach(function (f) { f(); }); }
     if (name === 'box') {
@@ -193,14 +230,14 @@ function shipSprite(name, h, col, part, parts) {
 var LIT_W = { top: '#bff0f0', hi: '#bff0f0', left: '#bff0f0', right: '#bff0f0' };
 function emitShips(view, t, items) {
   if (reduce || !CFG.ships) return;
-  var ships = shipsInView(view, t);
+  var ships = shipsInView(view, t).concat(mooredInView(view));
   for (var n = 0; n < ships.length; n++) {
     var s = ships[n], K = SHIPK[s.k], h = mod(Math.round(s.a / 6.2832 * 32), 32), an = h / 32 * 6.2832, parts = K.len > 4 ? 4 : K.len > 2 ? 2 : 1, half = K.len / parts / 2;
     for (var p = 0; p < parts; p++) {
       var u = -K.len / 2 + (p + 0.5) * K.len / parts, cx = s.x + Math.cos(an) * u, cy = s.y + Math.sin(an) * u;
       /* a street bridge is painted with the ground, so the piece of hull beneath it is left out: the boat passes under */
       if (onBridge(cx, cy) || onBridge(cx - Math.cos(an) * half, cy - Math.sin(an) * half) || onBridge(cx + Math.cos(an) * half, cy + Math.sin(an) * half)) continue;
-      items.push([Math.floor(cx + 0.4) + Math.floor(cy + 0.4) + 0.9 + p * (Math.cos(an) + Math.sin(an) > 0 ? 1e-3 : -1e-3), shipSprite(s.k, h, s.col, p, parts), (s.x - s.y) * TW / 2, (s.x + s.y) * TH / 2 + Math.sin(t / 0.7 + s.n) * 0.6]);
+      items.push([Math.floor(cx + 0.4) + Math.floor(cy + 0.4) + 0.9 + p * (Math.cos(an) + Math.sin(an) > 0 ? 1e-3 : -1e-3), shipSprite(s.k, h, s.col, p, parts, s.moored), (s.x - s.y) * TW / 2, (s.x + s.y) * TH / 2 + (s.moored ? 0 : Math.sin(t / 0.7 + s.n) * 0.6)]);
     }
   }
 }

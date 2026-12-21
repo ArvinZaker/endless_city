@@ -7,7 +7,7 @@ var overrides = new Map();
 var HS = 112, HOX = 56, HOY = 72;                       // highways are HS cells apart, never closer
 function hx(k) { return k * HS + HOX; }
 function hy(l) { return l * HS + HOY; }
-var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map(), cv: new Map(), cp: new Map(), rz: new Map(), st: new Map(), wl: new Map(), sl: new Map() };
+var WC = { x: new Map(), y: new Map(), eh: new Map(), ev: new Map(), res: new Map(), blk: new Map(), mt: new Map(), sea: new Map(), idx: new Map(), live: new Map(), cv: new Map(), cp: new Map(), rz: new Map(), st: new Map(), wl: new Map(), sl: new Map(), br: new Map(), cd: new Map() };
 function worldFlush() { for (var k in WC) WC[k].clear(); infoCache.clear(); if (typeof netFlush === 'function') netFlush(); }
 function memo(map, key, fn, cap) { var v = map.get(key); if (v !== undefined) return v; v = fn(); if (map.size > (cap || 80000)) map.clear(); map.set(key, v); return v; }
 
@@ -209,12 +209,50 @@ function cbdAt(i, j) {
 function zoneAt(i, j) {
   var c = cbdAt(i, j);
   if (c >= 0.66) return 'down';
-  if (c < 0.43 && railDist(j) < 34 && vnoise(i / 55, j / 55, 332) > 0.52) return 'works';   // out of town, along the freight line, in districts
-  return c < 0.49 ? 'suburb' : 'mid';
+  /* suburbs and industry follow only the broad shape of the city, so each is one large district and never a scatter of blocks */
+  var broad = vnoise(i / 85 + 1.3, j / 85 + 2.9, 330);
+  if (c >= 0.6 || broad >= 0.5 || Math.hypot(i + 6, j - 34) < 60) return 'mid';
+  return railDist(j) < 48 && vnoise(i / 90, j / 90, 332) > 0.5 ? 'works' : 'suburb';   // industry out of town, along the freight line
 }
 function district(i, j) {
   var z = zoneAt(i, j), u = vnoise(i / 9, j / 9, 8);
   return z === 'down' ? 0.66 + 0.34 * u : z === 'mid' ? 0.32 + 0.3 * u : 0.08 + 0.18 * u;
+}
+/* at most one stadium in any five by five blocks, and never two within two blocks of each other */
+function stadiumBlock(n, m) {
+  var a = Math.floor(n / 5), b = Math.floor(m / 5);
+  return hash(a, b, 340) < 0.5 && mod(n, 5) === 1 + Math.floor(hash(a, b, 341) * 3) && mod(m, 5) === 1 + Math.floor(hash(a, b, 342) * 3);
+}
+/* the shops or church of a suburb block stand clear of every street and track, or are not built; houses keep a cell away */
+function clearShops(L) {
+  var used = [], k;
+  for (k = 0; k < L.W * L.H; k++) if (L.grid[k]) used.push([k % L.W, Math.floor(k / L.W)]);
+  var bad = used.some(function (c) { var i = L.i0 + c[0], j = L.j0 + c[1]; return besideTrack(i, j) || nearCurve(i, j).d <= 1.8 || isWater(i, j) || mountH(i, j) > 0 || !!coastBand(i, j); });
+  if (bad) { used.forEach(function (c) { delete L.grid[c[1] * L.W + c[0]]; }); return; }
+  used.forEach(function (c) {
+    for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
+      var x = c[0] + a, y = c[1] + b;
+      if (x >= 0 && y >= 0 && x < L.W && y < L.H && !L.grid[y * L.W + x]) L.grid[y * L.W + x] = { g: 'grass' };
+    }
+  });
+}
+/* cul-de-sacs: short closed lanes off the streets above and below a suburb block, each ending in a turning circle */
+function culsOf(n, m) {
+  return memo(WC.cd, n + ',' + m, function () {
+    var out = [];
+    if (!suburbBlock(n, m)) return out;
+    var x0 = XL(n), span = XL(n + 1) - x0, y0 = YL(m), y1 = YL(m + 1), len = Math.floor((y1 - y0) * 0.55);
+    [[m, 1, 0.3], [m + 1, -1, 0.7]].forEach(function (s, q) {
+      if (edgeH(n, s[0]) !== 1 || hash(n, m, 366 + q) < 0.2) return;
+      var u = Math.round(span * s[2]), c = curveOf('h', n, s[0]), x = x0 + u, y = (q ? y1 : y0) + (c ? bendAt(c, u, span) : 0), end = (q ? y1 : y0) + s[1] * len;
+      for (var t = 0; t <= len + 1; t++) for (var d = -2; d <= 1; d++) {
+        var i = x + d, j = Math.floor((q ? y1 : y0) + s[1] * t);
+        if (isWater(i, j) || mountH(i, j) > 0 || coastBand(i, j) || (t > 1 && besideTrack(i, j))) return;
+      }
+      out.push({ stem: line([x, y], [x, end], 0.5), end: [x, end] });
+    });
+    return out;
+  });
 }
 function blockLayout(n, m) {
   return memo(WC.blk, n + ',' + m, function () {
@@ -222,8 +260,9 @@ function blockLayout(n, m) {
     var grid = new Array(bw * bh), rng = mulberry(seedOf(n, m, 90)), L = { grid: grid, W: bw, H: bh, i0: i0, j0: j0 }, k;
     grid.W = bw;
     var zone = zoneAt(i0 + bw / 2, j0 + bh / 2), d = district(i0 + bw / 2, j0 + bh / 2), parcels = [], r = rng();
-    if (zone === 'suburb') { fillSuburb(grid, bw, bh, rng); L.suburb = true; return L; }
+    if (zone === 'suburb') { fillSuburb(grid, bw, bh, rng); clearShops(L); L.suburb = true; return L; }
     if (zone === 'works') { fillWorks(grid, bw, bh, rng); return L; }
+    if (stadiumBlock(n, m) && d < 0.8 && bw >= 7 && bh >= 7) { fillStadium(grid, { x: 0, y: 0, w: bw, h: bh }); return L; }
     var open = zone === 'down' ? 0.55 : 1;                     // downtown gives less room to parks and plazas
     function road(x0, y0, w, h) { for (var x = x0; x < x0 + w; x++) for (var y = y0; y < y0 + h; y++) grid[y * bw + x] = { g: 'plaza', deco: hash(i0 + x, j0 + y, 93) < 0.14 ? 'lampost' : null }; }   // a footway between lots
     var vx = 3 + Math.floor(rng() * Math.max(1, bw - 6)), vy = 3 + Math.floor(rng() * Math.max(1, bh - 6));
@@ -233,10 +272,9 @@ function blockLayout(n, m) {
     else { road(vx, 0, 1, bh, 'j'); road(0, vy, bw, 1, 'i'); parcels.push({ x: 0, y: 0, w: vx, h: vy }, { x: vx + 1, y: 0, w: bw - vx - 1, h: vy }, { x: 0, y: vy + 1, w: vx, h: bh - vy - 1 }, { x: vx + 1, y: vy + 1, w: bw - vx - 1, h: bh - vy - 1 }); }
     var mtx = metroXLine(n) || metroXLine(n + 1), mty = metroYLine(m) || metroYLine(m + 1);
     for (var p = 0; p < parcels.length; p++) {
-      var par = parcels[p], area = par.w * par.h, big = par.w >= 7 && par.h >= 7, u = rng();
+      var par = parcels[p], area = par.w * par.h, u = rng();
       if (par.w <= 0 || par.h <= 0) continue;
-      if (big && d < 0.8 && u < 0.05) fillStadium(grid, par);
-      else if ((u /= open) < 0.08) fillPark(grid, par, rng, area > 20 && rng() < 0.4);
+      if ((u /= open) < 0.08) fillPark(grid, par, rng, area > 20 && rng() < 0.4);
       else if (u < 0.14) fillPlaza(grid, par, rng);
       else if (u < 0.19 && par.w >= 4 && par.h >= 3) fillLandmark(grid, par, rng, d);
       else {
@@ -366,9 +404,16 @@ function curveLine(axis, n, m) {
 function nearCurve(i, j) {                                     // the winding street closest to the middle of a cell, and the way it runs there
   var x = i + 0.5, y = j + 0.5, best = 99, ang = 0;
   curvesNear(i, j).forEach(function (e) {
-    var P = curveLine(e[0], e[1], e[2]);
-    for (var k = 0; k < P.length; k++) { var d = Math.hypot(P[k][0] - x, P[k][1] - y); if (d < best) { best = d; var a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+    seek(curveLine(e[0], e[1], e[2]));
   });
+  culsOf(xIdx(i), yIdx(j)).forEach(function (c) {
+    seek(c.stem);
+    var d = Math.hypot(c.end[0] - x, c.end[1] - y) - 0.7;          // the turning circle is wider than the lane
+    if (d < best) { best = d; ang = Math.atan2(y - c.end[1], x - c.end[0]) + Math.PI / 2; }
+  });
+  function seek(P) {
+    for (var k = 0; k < P.length; k++) { var d = Math.hypot(P[k][0] - x, P[k][1] - y); if (d < best) { best = d; var a = P[Math.max(0, k - 1)], b = P[Math.min(P.length - 1, k + 1)]; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } }
+  }
   return { d: best, ang: ang };
 }
 function tiledRoad(i, j) { var r = roadCell(i, j); return !!(r.node || (r.v && !curveOf('v', r.lineX, yIdx(j))) || (r.h && !curveOf('h', xIdx(i), r.lineY))); }
@@ -444,8 +489,20 @@ function computeInfo(i, j) {
   }
   var BL = blockLayout(xIdx(i), yIdx(j)), cell = BL.grid[(j - BL.j0) * BL.W + (i - BL.i0)];
   if (BL.suburb) return cell && !strip && nearCurve(i, j).d > 1.8 ? cell : suburbCell(i, j, strip);
+  if (cell && (cell.h || cell.g === 'field') && !reachable(BL, xIdx(i), yIdx(j))[(j - BL.j0) * BL.W + (i - BL.i0)]) return greenCell(i, j, 0.55, 286);
   if (strip && cell && !cell.h && (cell.deco === 'tree' || cell.deco === 'pine')) return { g: cell.g };
   return cell || { g: 'pave' };
+}
+/* which cells of a block can be walked to from one of its streets without crossing a mountain or water */
+function reachable(BL, n, m) {
+  if (BL.reach) return BL.reach;
+  var W = BL.W, H = BL.H, ok = new Uint8Array(W * H), stack = [];
+  var top = edgeH(n, m), bottom = edgeH(n, m + 1), left = edgeV(n, m), right = edgeV(n + 1, m);
+  function visit(x, y) { if (x < 0 || y < 0 || x >= W || y >= H || ok[y * W + x] || mountH(BL.i0 + x, BL.j0 + y) > 0 || isWater(BL.i0 + x, BL.j0 + y)) return; ok[y * W + x] = 1; stack.push(y * W + x); }
+  for (var x = 0; x < W; x++) { if (top) visit(x, 0); if (bottom) visit(x, H - 1); }
+  for (var y = 0; y < H; y++) { if (left) visit(0, y); if (right) visit(W - 1, y); }
+  while (stack.length) { var q = stack.pop(), a = q % W, b = Math.floor(q / W); visit(a + 1, b); visit(a - 1, b); visit(a, b + 1); visit(a, b - 1); }
+  return (BL.reach = ok);
 }
 function cellInfo(i, j) {
   var k = ck(i, j), v = infoCache.get(k);
